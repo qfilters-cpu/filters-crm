@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Фильтры — заявки и расчёты</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ededea);--mut:light-dark(#62625e,#a3a39d);--pl:light-dark(#d8d8d4,#2c2c2a);--pl2:light-dark(#efefec,#232322);--ln:light-dark(#c9c9c4,#3a3a37);--ac:#ffe600;--acI:#111;--red:light-dark(#b3261e,#ff8a80);--grn:light-dark(#1d6b3a,#7fd59b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:600;line-height:1.1;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px;background:var(--bg);border:1px solid var(--ln);border-radius:6px;padding:9px 10px;width:100%}
+textarea{min-height:90px;resize:vertical}
+button{cursor:pointer;border:1px solid var(--ln);background:var(--bg);border-radius:6px;padding:9px 14px;min-height:44px}
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:9px 14px;border:1px solid var(--ln);border-radius:6px;text-decoration:none;color:inherit}
+button.pri{background:var(--ac);color:var(--acI);border-color:var(--ac);font-weight:600}
+button.ghost{border-color:transparent;background:transparent}
+button.sm{min-height:34px;padding:5px 10px;font-size:14px}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.mut{color:var(--mut)}.red{color:var(--red)}.grn{color:var(--grn)}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--ln)}
+.hd{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;font-size:14px}
+.hd b{font-weight:700}
+.hd .sp{flex:1}
+.hd button{min-height:28px;padding:2px 10px;border:0;font-size:14px}
+nav{display:flex;gap:4px;padding:6px 12px 8px;overflow-x:auto}
+nav a{flex:none;text-decoration:none;color:var(--ink);padding:8px 14px;border-radius:6px;font-weight:500;background:var(--pl2)}
+nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
+main{max-width:1240px;margin:0 auto;padding:16px}
+#note{display:none;margin:0 0 12px;padding:10px 12px;background:var(--pl2);border-radius:6px;font-size:14px}
+</style>
+<header>
+  <div class="hd"><b>Фильтры</b><span class="mut" id="who">загрузка…</span><span class="sp"></span><button id="roleBtn" hidden>Как видит Иван</button><button id="outBtn" hidden title="Выйти">Выйти</button></div>
+  <nav id="nav"></nav>
+</header>
+<main>
+<div id="login" style="display:none;max-width:360px;margin:12vh auto;padding:24px;border:1px solid var(--ln);border-radius:10px">
+<h2 style="margin-top:0">Вход</h2>
+<form id="lgForm"><label>E-mail<br><input id="lgE" type="email" autocomplete="username" required style="width:100%"></label><br><br>
+<label>Пароль<br><input id="lgP" type="password" autocomplete="current-password" required style="width:100%"></label><br><br>
+<button type="submit" class="pri" style="width:100%">Войти</button></form>
+<p class="mut" id="lgErr" style="min-height:1.4em"></p>
+<p class="mut" style="font-size:13px">Если страница не грузится — включите VPN и обновите.</p></div>
+<p id="note"></p>
+<style>
+.big{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;margin-bottom:20px}
+@media(max-width:800px){.big{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--pl2);border-radius:8px;padding:16px}
+.panel.dark{background:var(--ink);color:var(--bg)}
+.kpi{font-size:44px;font-weight:700;line-height:1;margin:6px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sp1{flex:1}
+.card{border:1px solid var(--ln);border-radius:8px;padding:12px 14px;margin-bottom:10px;background:var(--bg)}
+.card h3{font-size:18px}
+.tag{display:inline-block;font-size:13px;padding:2px 8px;border-radius:99px;background:var(--pl);white-space:nowrap}
+.tag.y{background:var(--ac);color:#111}
+.tag.r{background:var(--red);color:var(--bg)}
+.lst{list-style:none;margin:6px 0;padding:0}
+.lst li{padding:4px 0;border-top:1px dashed var(--ln);display:flex;gap:8px;flex-wrap:wrap}
+.lst li:first-child{border-top:0}
+h2{font-size:28px;margin:4px 0 12px}
+.sec{margin:24px 0 8px;font-size:20px}
+.f{display:grid;gap:4px;margin-bottom:10px}
+.f label{font-size:14px;color:var(--mut)}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:560px){.g2,.g3{grid-template-columns:minmax(0,1fr)}}
+table{border-collapse:collapse;width:100%}
+td,th{text-align:start;padding:6px 6px;border-bottom:1px solid var(--ln);vertical-align:top;font-size:15px}
+th{font-weight:600;font-size:14px;color:var(--mut)}
+td.n{text-align:end;white-space:nowrap}
+.regt input{padding:6px 8px}
+.regt td{padding:4px}
+.off{opacity:.55}
+#sheet{position:fixed;inset:0;z-index:20;display:none;background:rgb(0 0 0/.35)}
+#sheet.on{display:block}
+#sheetIn{position:absolute;inset:0 0 0 auto;width:min(760px,100%);background:var(--bg);overflow-y:auto;padding:16px 16px 90px}
+.sbar{position:sticky;top:-16px;background:var(--bg);display:flex;align-items:center;gap:8px;padding:8px 0 10px;margin-top:-8px;border-bottom:1px solid var(--ln);margin-bottom:14px;z-index:2}
+.sbar h2{margin:0;font-size:22px;flex:1}
+.foot{position:sticky;bottom:-90px;background:var(--bg);padding:12px 0;border-top:1px solid var(--ln);display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.sum{display:grid;grid-template-columns:auto auto;gap:2px 16px;justify-content:start;font-size:15px}
+.sum b{text-align:end}
+#toast{position:fixed;left:50%;bottom:16px;translate:-50% 0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:30;display:none;max-width:90vw}
+.chk{display:flex;gap:10px;align-items:flex-start}
+.chk input{width:22px;height:22px;flex:none;margin-top:3px}
+.empty{padding:24px;text-align:center;color:var(--mut);background:var(--pl2);border-radius:8px}
+pre.txt{white-space:pre-wrap;background:var(--pl2);padding:12px;border-radius:6px;font:14px/1.5 "Hanken Grotesk",sans-serif}
+</style>
+<section id="view"></section>
+</main>
+
+<div id="sheet" role="dialog" aria-modal="true"><div id="sheetIn"></div></div>
+<div id="toast" role="status"></div>
+<datalist id="dlClients"></datalist>
+<datalist id="dlMats"></datalist>
+<datalist id="dlSlots"><option value="9:30–11:00"><option value="11:00–13:00"><option value="13:00–15:00"><option value="15:00–17:00"><option value="17:00–19:00"><option value="весь день"></datalist>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>window.FB_CONFIG={"apiKey": "AIzaSyAMS5cYwJo6oNN8gRViqQKyglTahdg5JwY", "authDomain": "filters-crm.firebaseapp.com", "projectId": "filters-crm", "storageBucket": "filters-crm.firebasestorage.app", "messagingSenderId": "996045123218", "appId": "1:996045123218:web:1bdc57bdfd8d784576404b"};window.ADMINS=["qfilters@gmail.com"];</script>
+<script>
+{
+/* ---------- utils ---------- */
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ymd(new Date());
+const pdate=s=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
+const addM=(s,n)=>{if(!s)return'';const d=pdate(s);const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+Number(n||0));const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(day,last));return ymd(d)};
+const addD=(s,n)=>{const d=pdate(s);d.setDate(d.getDate()+n);return ymd(d)};
+const dd=(a,b)=>Math.round((pdate(a)-pdate(b))/864e5);
+const fd=s=>{if(!s)return'—';const [y,m,d]=s.split('-');return d+'.'+m+'.'+String(y).slice(2)};
+const rub=n=>(Math.round(Number(n)||0)).toLocaleString('ru-RU')+' ₽';
+const num=v=>{const x=Number(String(v??'').replace(/\s/g,'').replace(',','.'));return isFinite(x)?x:0};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3200)};
+
+/* ---------- state ---------- */
+const S={db:null,user:null,owner:false,role:'denis',clients:new Map(),jobs:new Map(),moves:new Map(),settings:{},loaded:{c:0,j:0,m:0,s:0},view:'plan',ed:null,cl:null,q:'',showAll:false,horizon:30,readonly:false};
+const DEF={pct:60,opening:0,openingDate:'',openingNote:'',prices:[]};
+const set=()=>({...DEF,...S.settings});
+
+const PAY={nal_ivan:'Наличными Ивану',card_ivan:'На карту Ивану',ip_ivan:'Счёт ИП Ивана',denis:'Оплатил Денису',wait:'Не оплачено — ждём',free:'Без оплаты (гарантия)'};
+const IVAN_PAY=['nal_ivan','card_ivan','ip_ivan'];
+const HOW={ivan:'Взять деньги (Иван)',invoice:'Счёт ИП Ивана',denis:'Деньги не брать — оплачу я',free:'Бесплатно / гарантия'};
+const HOW2PAY={ivan:'nal_ivan',invoice:'ip_ivan',denis:'denis',free:'free'};
+const ST={draft:'Заявка',assigned:'Заказ у Ивана',done:'Выполнен, проверить',checked:'Проверен',cancelled:'Отменён'};
+
+/* ---------- money math (как в Google-таблице) ---------- */
+function calc(j){
+  const c=j.close; if(!c) return null;
+  const sk=(c.mats||[]).filter(m=>m.src==='sklad').reduce((a,m)=>a+num(m.cost)*(num(m.qty)||1),0);
+  const by=(c.mats||[]).filter(m=>m.src!=='sklad').reduce((a,m)=>a+num(m.cost)*(num(m.qty)||1),0);
+  const fu=num(c.fuel),he=num(c.helper),ot=num(c.other);
+  const S_=num(c.sum), M=sk+by+fu+he+ot, N=S_-M, pct=(j.pct??set().pct)/100, P=N*pct, Q=N-P;
+  let R;
+  if(c.method==='wait') R=0;
+  else if(IVAN_PAY.includes(c.method)) R=-(Q+sk);
+  else R=P+by+fu+he+ot;
+  return {sk,by,fu,he,ot,S:S_,M,N,P,Q,R,pct:pct*100};
+}
+function balance(){
+  let b=num(set().opening);
+  for(const j of S.jobs.values()) if((j.status==='done'||j.status==='checked')&&j.close){const r=calc(j); if(r) b+=r.R}
+  for(const m of S.moves.values()) b+=(m.dir==='from_ivan'?1:-1)*num(m.amount);
+  return Math.round(b);
+}
+const balText=b=>b<0?'Иван должен вам '+rub(-b):b>0?'Вы должны Ивану '+rub(b):'Расчёт закрыт: 0 ₽';
+
+/* ---------- suggestions ---------- */
+function regNext(r){return r.last?addM(r.last,r.months||6):''}
+function openJobFor(cid){for(const j of S.jobs.values()) if(j.clientId===cid&&(j.status==='draft'||j.status==='assigned')) return j; return null}
+function suggestions(){
+  const t=today(), lim=addD(t,S.horizon), out=[];
+  for(const [id,c] of S.clients){
+    if(!c.active) continue;
+    if(openJobFor(id)) continue;
+    const due=(c.regs||[]).filter(r=>!r.off&&r.last&&regNext(r)<=lim&&!(r.snooze&&r.snooze>t));
+    if(!due.length) continue;
+    const nx=due.map(regNext).sort()[0];
+    out.push({id,c,due,next:nx,late:dd(t,nx)});
+  }
+  return out.sort((a,b)=>a.next<b.next?-1:1);
+}
+
+/* ---------- db ---------- */
+async function w(path,data,merge){
+  if(!S.db){toast('База недоступна');throw 0}
+  try{ if(merge) await S.db.doc(path).update(data); else await S.db.doc(path).set(data); }
+  catch(e){ toast(e?.code==='invalid_argument'?'Нет прав на запись (или неверные данные)':'Не сохранилось: '+(e?.message||e)); throw e }
+}
+async function del(path){try{await S.db.doc(path).delete()}catch(e){toast('Не удалилось');throw e}}
+const plain=o=>JSON.parse(JSON.stringify(o));
+
+/* ---------- nav ---------- */
+const VIEWS_D=[['plan','Сегодня'],['jobs','Все заказы'],['clients','Клиенты'],['money','Расчёты']];
+const VIEWS_I=[['ivan','Мои выезды'],['done','Закрытые'],['money','Расчёт']];
+function navDraw(){
+  const vs=S.role==='denis'?VIEWS_D:VIEWS_I;
+  if(!vs.some(v=>v[0]===S.view)) S.view=vs[0][0];
+  $('#nav').innerHTML=vs.map(([k,t])=>`<a href="#${k}" ${k===S.view?'aria-current="page"':''}>${t}</a>`).join('');
+}
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h){S.view=h;render()}});
+
+/* ---------- render ---------- */
+let rq=0;
+function render(){ if(rq) return; rq=requestAnimationFrame(()=>{rq=0;navDraw();const v=S.view;
+  const f={plan:vPlan,jobs:vJobs,clients:vClients,money:()=>vMoney()+(S.role==='denis'?`<div class="card" style="margin-top:18px"><h3>Резервная копия</h3><div class="row"><button class="sm" onclick="crmExport()">Скачать копию базы</button><label class="sm ghost" style="cursor:pointer">Загрузить из файла<input type="file" accept=".json" hidden onchange="if(this.files[0]&&confirm('Загрузить данные из файла? Документы с теми же номерами будут заменены.'))crmImport(this.files[0])"></label></div></div>`:''),ivan:vIvan,done:vDone}[v]||vPlan;
+  if(document.activeElement&&$('#view').contains(document.activeElement)&&document.activeElement.matches('input,textarea,select')) return; // не трогаем поле в фокусе
+  $('#view').innerHTML=f(); }) }
+
+function jobLine(j){
+  const c=S.clients.get(j.clientId)||{};
+  const tot=(j.items||[]).filter(i=>i.on).reduce((a,i)=>a+num(i.price),0);
+  const st=j.status==='assigned'?'y':'';
+  return `<div class="card"><div class="row"><span class="tag ${st}">${esc(ST[j.status]||j.status)}</span><b>${esc(fd(j.date))}${j.time?' '+esc(j.time):''}</b><h3 class="sp1">${esc(c.name||j.clientName||'Клиент?')}</h3><span>${esc(rub(j.close?j.close.sum:tot))}</span></div>
+  <div class="mut" style="margin:4px 0">${esc((j.items||[]).filter(i=>i.on).map(i=>i.work).join(', ')||'работы не выбраны')}</div>
+  <div class="row"><button class="sm ${j.status==='done'?'pri':''}" data-a="edit" data-id="${esc(j.id)}">${j.status==='done'?'Проверить':'Открыть'}</button>${j.status==='assigned'?`<button class="sm ghost" data-a="close" data-id="${esc(j.id)}">Закрыть самому</button>`:''}</div></div>`;
+}
+
+function sgCard(s){return `<div class="card"><div class="row"><h3 class="sp1">${esc(s.c.name)}</h3>${s.late>0?`<span class="tag r">пора ${s.late>60?Math.round(s.late/30)+' мес. назад':s.late+' дн. назад'}</span>`:`<span class="tag">через ${-s.late} дн.</span>`}</div>
+   <div class="mut" style="margin:4px 0 8px">${s.due.map(r=>esc(r.work)+(r.price?' · '+esc(rub(r.price)):'')+' · был '+esc(fd(r.last))).join('<br>')}</div>
+   <div class="row"><button class="sm pri" data-a="mk" data-id="${esc(s.id)}">В заявку</button>
+   <select data-a="snz" data-id="${esc(s.id)}" style="width:auto;min-height:34px;padding:4px 8px;font-size:14px"><option value="">Отложить…</option><option value="14">на 2 недели</option><option value="30">на месяц</option><option value="90">на 3 месяца</option><option value="182">на полгода</option><option value="date">до даты…</option><option value="off">больше не предлагать</option><option value="arch">клиент ушёл</option></select>
+   <button class="sm ghost" data-a="card" data-id="${esc(s.id)}">Карточка</button></div></div>`}
+function dayLabel(d){const t=today();if(!d)return 'Без даты';if(d<t)return 'Просрочено';if(d===t)return 'Сегодня';if(d===addD(t,1))return 'Завтра';return fd(d)}
+function vPlan(){
+  const sg=suggestions(); const fresh=sg.filter(s=>s.late<=365), old=sg.filter(s=>s.late>365);
+  const asg=[...S.jobs.values()].filter(j=>j.status==='assigned').sort((a,b)=>(a.date||'9')<(b.date||'9')?-1:1);
+  const drf=[...S.jobs.values()].filter(j=>j.status==='draft');
+  const chk=[...S.jobs.values()].filter(j=>j.status==='done');
+  const b=balance(); const groups={}; asg.forEach(j=>{(groups[dayLabel(j.date)]??=[]).push(j)});
+  return `<div class="row" style="margin-bottom:14px"><button class="pri" data-a="new">+ Новая заявка</button><span class="sp1"></span><a href="#money" class="tag" style="text-decoration:none;color:inherit;font-size:15px;padding:6px 12px">${esc(balText(b))}</a></div>
+  <div class="big">
+   <div>
+     ${chk.length?`<h3 class="sec" style="margin-top:0">Иван закрыл — проверить · ${chk.length}</h3>`+chk.map(jobLine).join(''):''}
+     <h3 class="sec" style="${chk.length?'':'margin-top:0'}">Заказы у Ивана · ${asg.length}</h3>
+     ${asg.length?Object.entries(groups).map(([k,l])=>`<p class="mut" style="margin:10px 0 4px;font-weight:600">${esc(k)}</p>`+l.map(jobLine).join('')).join(''):'<div class="empty">Нет назначенных заказов</div>'}
+     ${drf.length?`<h3 class="sec">Заявки (ещё не отправлены) · ${drf.length}</h3>`+drf.map(jobLine).join(''):''}
+   </div>
+   <div class="panel"><div class="row"><h2 class="sp1" style="font-size:22px;margin:0">Пора обслужить</h2>
+     <select id="hor" style="width:auto"><option value="0"${S.horizon==0?' selected':''}>уже пора</option><option value="30"${S.horizon==30?' selected':''}>+ месяц</option><option value="60"${S.horizon==60?' selected':''}>+ 2 месяца</option></select></div>
+     <p class="mut" style="margin:6px 0 10px;font-size:14px">По регламентам клиентов. Отложенные и уже назначенные скрыты.</p>
+     ${fresh.length?fresh.map(sgCard).join(''):'<div class="empty">Сейчас никого — всё по графику</div>'}
+     ${old.length?`<details style="margin-top:10px"><summary style="cursor:pointer;padding:8px 0"><b>Давно не были (больше года) · ${old.length}</b> — вернуть или убрать</summary>${old.map(sgCard).join('')}</details>`:''}
+   </div></div>`;
+}
+function vJobs(){
+  const all=[...S.jobs.values()].sort((a,b)=>(b.date||'')<(a.date||'')?-1:1);
+  const grp=['assigned','draft','done','checked','cancelled'];
+  return `<div class="row"><h2 class="sp1">Все заказы</h2><button class="pri" data-a="new">+ Новая заявка</button></div>`+
+   grp.map(g=>{const l=all.filter(j=>j.status===g);return l.length?`<h3 class="sec">${ST[g]} · ${l.length}</h3>`+l.slice(0,g==='checked'||g==='cancelled'?30:999).map(jobLine).join(''):''}).join('')||'<div class="empty">Заявок пока нет. Создайте первую из плана.</div>';
+}
+
+function vClients(){
+  const q=S.q.toLowerCase();
+  let l=[...S.clients.entries()].filter(([,c])=>S.showAll||c.active);
+  if(q) l=l.filter(([,c])=>[c.name,c.place,c.addr,(c.phones||[]).join(' ')].join(' ').toLowerCase().includes(q));
+  l.sort((a,b)=>a[1].name.localeCompare(b[1].name,'ru'));
+  return `<div class="row"><h2 class="sp1">Клиенты · ${l.length}</h2><button data-a="newcl">+ Новый клиент</button></div>
+  <div class="row" style="margin-bottom:12px"><input id="cq" class="sp1" placeholder="Поиск: имя, посёлок, телефон" value="${esc(S.q)}"><label class="chk" style="align-items:center"><input type="checkbox" id="call" ${S.showAll?'checked':''}> и неактивные</label></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Клиент</th><th>Следующее ТО</th><th>Цена ТО</th><th>Телефон</th></tr></thead><tbody>
+  ${l.slice(0,400).map(([id,c])=>{const r=(c.regs||[]).filter(r=>!r.off&&r.last);const nx=r.map(regNext).sort()[0]||'';const late=nx&&nx<today();
+    return `<tr class="${c.active?'':'off'}"><td><a href="#clients" data-a="card" data-id="${esc(id)}">${esc(c.name)}</a></td><td class="${late?'red':''}">${esc(fd(nx))}</td><td class="n">${r[0]?.price?esc(rub(r[0].price)):''}</td><td>${esc((c.phones||[])[0]||'')}</td></tr>`}).join('')}
+  </tbody></table></div>`;
+}
+
+function vMoney(){
+  const b=balance(), s=set();
+  const rows=[];
+  for(const j of S.jobs.values()) if((j.status==='done'||j.status==='checked')&&j.close){const r=calc(j);rows.push({d:j.close.at||j.date,t:(S.clients.get(j.clientId)?.name||j.clientName||'')+' — '+(PAY[j.close.method]||''),R:r.R,id:j.id,k:'j',wait:j.close.method==='wait'})}
+  for(const [id,m] of S.moves) rows.push({d:m.date,t:(m.dir==='from_ivan'?'Перевод от Ивана':'Перевод Ивану')+(m.note?' — '+m.note:''),R:(m.dir==='from_ivan'?1:-1)*num(m.amount),id,k:'m'});
+  rows.sort((a,b)=>a.d<b.d?1:-1);
+  const wait=rows.filter(r=>r.wait);
+  const den=S.role==='denis';
+  return `<div class="big"><div class="panel dark"><div>Взаиморасчёт на ${esc(fd(today()))}</div><div class="kpi">${esc(rub(Math.abs(b)))}</div><div>${esc(balText(b))}</div>
+   <p style="margin:10px 0 0;font-size:14px">Начальный остаток ${esc(rub(s.opening))}${s.openingDate?' на '+esc(fd(s.openingDate)):''}${s.openingNote?' · '+esc(s.openingNote):''}</p></div>
+   <div class="panel"><b>Как считается</b><p style="margin:6px 0 0;font-size:15px">Прибыль заказа = сумма − (склад + материалы + бензин + помощник + другое). Доля Ивана — ${esc(s.pct)}% прибыли (или свой % в заявке). Если деньги взял Иван, ваша часть и стоимость склада уходят ему в долг. Если деньги пришли вам, ему причитаются доля и его расходы. «Ждём оплату» не считается, пока клиент не заплатил.</p></div></div>
+   ${den?`<h3 class="sec">Добавить перевод</h3><div class="card"><div class="g3"><div class="f"><label for="mvD">Дата</label><input type="date" id="mvD" value="${today()}"></div><div class="f"><label for="mvDir">Кто кому</label><select id="mvDir"><option value="from_ivan">Иван → мне</option><option value="to_ivan">Я → Ивану</option></select></div><div class="f"><label for="mvA">Сумма</label><input id="mvA" inputmode="numeric"></div></div><div class="f"><label for="mvN">Комментарий (банк, за что)</label><input id="mvN"></div><button class="pri" data-a="addmv">Добавить</button></div>`:''}
+   ${wait.length?`<h3 class="sec">Ждём оплату от клиентов · ${wait.length}</h3>`+wait.map(r=>`<div class="card row"><span class="sp1">${esc(fd(r.d))} ${esc(r.t)}</span><button class="sm" data-a="edit" data-id="${esc(r.id)}">Открыть</button></div>`).join(''):''}
+   <h3 class="sec">Движения</h3>
+   <div class="scroll"><table class="stack"><thead><tr><th>Дата</th><th>Что</th><th>Влияние</th><th></th></tr></thead><tbody>
+   ${rows.map(r=>`<tr><td>${esc(fd(r.d))}</td><td>${esc(r.t)}</td><td class="n ${r.R<0?'red':'grn'}">${r.R>0?'+':''}${esc(rub(r.R))}</td><td>${r.k==='j'?`<button class="sm ghost" data-a="edit" data-id="${esc(r.id)}">открыть</button>`:den?`<button class="sm ghost" data-a="delmv" data-id="${esc(r.id)}">удалить</button>`:''}</td></tr>`).join('')||'<tr><td colspan="4" class="mut">Пока нет закрытых заказов и переводов</td></tr>'}
+   </tbody></table></div>
+   ${den?`<h3 class="sec">Настройки</h3><div class="card"><div class="g3"><div class="f"><label for="stP">% Ивана по умолчанию</label><input id="stP" inputmode="numeric" value="${esc(s.pct)}"></div><div class="f"><label for="stO">Начальный остаток («−» Иван должен)</label><input id="stO" inputmode="numeric" value="${esc(s.opening)}"></div><div class="f"><label for="stOD">на дату</label><input type="date" id="stOD" value="${esc(s.openingDate)}"></div></div>
+   <div class="f"><label for="stON">Комментарий к остатку</label><input id="stON" value="${esc(s.openingNote)}"></div>
+   <div class="f"><label for="stPr">Цены закупки (строка: название; цена) — подсказки для материалов</label><textarea id="stPr" style="min-height:160px">${esc((s.prices||[]).map(p=>p.n+'; '+p.p).join('\n'))}</textarea></div>
+   <button class="pri" data-a="saveset">Сохранить настройки</button></div>`:''}`;
+}
+
+function ivanCard(j){
+  const c=S.clients.get(j.clientId)||{};
+  const it=(j.items||[]).filter(i=>i.on); const tot=it.reduce((a,i)=>a+num(i.price),0);
+  const map=mapUrl(c);
+  return `<div class="card"><div class="row"><span class="tag y">${esc(fd(j.date))}${j.time?' '+esc(j.time):''}</span><h3 class="sp1">${esc(c.name||j.clientName)}</h3></div>
+  <p style="margin:6px 0">${esc(c.addr||c.place||'адрес не указан')} ${map?`· <a href="${esc(map)}" target="_blank" rel="noopener">карта</a>`:''}</p>
+  ${(c.phones||[]).length?`<p style="margin:6px 0">Тел.: ${(c.phones||[]).map(p=>`<a href="tel:${esc(p.replace(/[^\d+]/g,''))}">${esc(p)}</a>`).join(', ')}</p>`:''}
+  <ul class="lst">${it.map(i=>`<li><span class="sp1">${esc(i.work)}</span><b>${esc(rub(i.price))}</b></li>`).join('')}<li><span class="sp1"><b>Итого</b></span><b>${esc(rub(tot))}</b></li></ul>
+  ${j.task?`<pre class="txt">${esc(j.task)}</pre>`:''}
+  <p style="margin:6px 0"><b>Оплата:</b> ${esc(HOW[j.payHow]||'')}${j.payNote?' — '+esc(j.payNote):''}</p>
+  ${c.equip?`<details><summary class="mut">Оборудование</summary><p style="font-size:14px">${esc(c.equip)}</p></details>`:''}
+  <div class="row" style="margin-top:8px"><button class="pri" data-a="close" data-id="${esc(j.id)}">Закрыть заказ</button></div></div>`;
+}
+function vIvan(){
+  const l=[...S.jobs.values()].filter(j=>j.status==='assigned').sort((a,b)=>(a.date||'9')<(b.date||'9')?-1:1);
+  return `<h2>${S.role==='denis'?'Так видит Иван':'Мои выезды'} · ${l.length}</h2>`+(l.length?l.map(ivanCard).join(''):'<div class="empty">Назначенных выездов нет</div>');
+}
+function vDone(){
+  const l=[...S.jobs.values()].filter(j=>j.status==='done'||j.status==='checked').sort((a,b)=>(b.close?.at||'')<(a.close?.at||'')?-1:1).slice(0,40);
+  return `<h2>Закрытые</h2>`+(l.length?l.map(j=>{const r=calc(j);const c=S.clients.get(j.clientId)||{};return `<div class="card"><div class="row"><span class="tag">${esc(ST[j.status])}</span><b>${esc(fd(j.close?.at||j.date))}</b><h3 class="sp1">${esc(c.name||j.clientName)}</h3><span>${esc(rub(r?.S))}</span></div><p class="mut" style="margin:4px 0">Ваша доля ${esc(rub(r?.P))} · ${esc(PAY[j.close?.method]||'')}</p>${j.status==='done'?`<button class="sm" data-a="close" data-id="${esc(j.id)}">Исправить</button>`:''}</div>`}).join(''):'<div class="empty">Пока ничего</div>');
+}
+function mapUrl(c){
+  const m=String(c.coord||'').match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+  if(m) return `https://yandex.ru/maps/?pt=${m[2]},${m[1]}&z=16&l=map`;
+  if(c.addr) return 'https://yandex.ru/maps/?text='+encodeURIComponent(c.addr);
+  return '';
+}
+
+/* ---------- sheet (side panel) ---------- */
+function openSheet(html){$('#sheetIn').innerHTML=html;$('#sheet').classList.add('on');$('#sheetIn').scrollTop=0}
+function closeSheet(){$('#sheet').classList.remove('on');S.ed=null;S.cl=null;snap()}
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#sheet').classList.contains('on'))closeSheet()});
+
+/* ---- job editor (Денис) ---- */
+function newJob(cid,src){
+  const c=S.clients.get(cid)||null, t=today();
+  const due=c?(c.regs||[]).filter(r=>!r.off&&r.last&&regNext(r)<=addD(t,S.horizon)):[];
+  const items=c?(c.regs||[]).filter(r=>!r.off).map(r=>({regId:r.id,work:r.work,price:num(r.price),on:src==='suggest'?due.some(d=>d.id===r.id):r.id==='to',months:r.months,last:r.last})):[];
+  const prev=[...S.jobs.values()].filter(j=>j.clientId===cid&&j.task).sort((a,b)=>a.date<b.date?1:-1)[0];
+  const lastH=c?.hist?.length?c.hist[c.hist.length-1]:null;
+  return {id:'',clientId:cid||'',clientName:c?.name||'',date:addD(t,1),time:'',status:'draft',source:src||'request',items,task:prev?.task||(lastH?.t?String(lastH.t).replace(/ \| /g,'\n'):''),payHow:'ivan',payNote:'',pct:set().pct,created:t};
+}
+function edHtml(){
+  const j=S.ed, c=S.clients.get(j.clientId);
+  const tot=j.items.filter(i=>i.on).reduce((a,i)=>a+num(i.price),0);
+  const ro=j.status==='checked';
+  return `<div class="sbar"><button class="ghost" data-a="x" aria-label="Закрыть">✕</button><h2>${j.id?'Заявка':'Новая заявка'}</h2><span class="tag">${esc(ST[j.status])}</span></div>
+  <div class="f"><label for="eCl">Клиент</label><input id="eCl" list="dlClients" value="${esc(c?.name||j.clientName)}" placeholder="Начните вводить имя или посёлок"></div>
+  ${c?`<p class="mut" style="margin:-4px 0 10px;font-size:14px">${esc(c.addr||c.place||'')} ${(c.phones||[]).length?'· '+esc(c.phones.join(', ')):''} · <a href="#" data-a="card" data-id="${esc(j.clientId)}">карточка</a></p>`:''}
+  <div class="g2"><div class="f"><label for="eD">Дата</label><input type="date" id="eD" value="${esc(j.date)}"></div><div class="f"><label for="eT">Время</label><input id="eT" value="${esc(j.time)}" placeholder="напр. 10–12" list="dlSlots"></div></div>
+  <h3 class="sec">Работы</h3><p class="mut" style="margin:0 0 6px;font-size:14px">Отмеченные войдут в задание и сумму. Неотмеченные — «в этот раз не делаем».</p>
+  <div class="scroll"><table class="regt"><thead><tr><th></th><th>Работа</th><th>Цена</th><th>Регламент</th></tr></thead><tbody>
+  ${j.items.map((i,k)=>`<tr class="${i.on?'':'off'}"><td><input type="checkbox" data-it="on" data-k="${k}" ${i.on?'checked':''} aria-label="делать"></td><td><input data-it="work" data-k="${k}" value="${esc(i.work)}"></td><td style="width:110px"><input data-it="price" data-k="${k}" inputmode="numeric" value="${esc(i.price)}"></td><td class="mut" style="font-size:13px">${i.regId?`раз в ${esc(i.months)} мес<br>был ${esc(fd(i.last))}`:'разово'}</td></tr>`).join('')}
+  </tbody></table></div>
+  <div class="row" style="margin:6px 0 4px"><button class="sm" data-a="addit">+ работа</button>${c?'<label class="chk mut" style="font-size:14px;align-items:center"><input type="checkbox" id="eToReg"> новые работы добавить в регламент клиента</label>':''}</div>
+  <p style="font-size:18px;margin:10px 0"><b>Итого к оплате: ${esc(rub(tot))}</b></p>
+  <div class="f"><label for="eTask">Задание Ивану (подставлено из прошлого раза — поправьте)</label><textarea id="eTask" style="min-height:150px">${esc(j.task)}</textarea></div>
+  <div class="g2"><div class="f"><label for="ePay">Оплата</label><select id="ePay">${Object.entries(HOW).map(([k,v])=>`<option value="${k}"${j.payHow===k?' selected':''}>${v}</option>`).join('')}</select></div><div class="f"><label for="ePN">Комментарий к оплате</label><input id="ePN" value="${esc(j.payNote)}" placeholder="напр. налом, расписка"></div></div>
+  <details><summary class="mut" style="cursor:pointer;padding:6px 0">Ещё: % Ивана, откуда заявка</summary><div class="g2" style="margin-top:8px"><div class="f"><label for="ePct">% Ивана в этом заказе</label><input id="ePct" inputmode="numeric" value="${esc(j.pct)}"></div>
+  <div class="f"><label for="eSrc">Откуда</label><select id="eSrc"><option value="request"${j.source==='request'?' selected':''}>Обращение клиента</option><option value="suggest"${j.source==='suggest'?' selected':''}>Предложение системы</option><option value="other"${j.source==='other'?' selected':''}>Другое</option></select></div></div></details>
+  ${j.close?closeSummary(j):''}
+  <div class="foot">${ro?'':`<button class="pri" data-a="send">${j.status==='assigned'?'Сохранить':'Отправить Ивану'}</button><button data-a="save">Сохранить черновиком</button>`}
+  <a class="btn" href="https://wa.me/?text=${encodeURIComponent(jobText(j))}" target="_blank" rel="noopener">В WhatsApp</a><button data-a="copy">Скопировать текст</button>
+  ${j.status==='done'?'<button data-a="check">Проверено ✓</button>':''}
+  ${j.id&&j.status!=='cancelled'&&!ro?'<button class="ghost red" data-a="cancel">Отменить заявку</button>':''}
+  ${j.id&&(j.status==='draft'||j.status==='cancelled')?'<button class="ghost red" data-a="deljob">Удалить</button>':''}
+  ${ro?'<button data-a="uncheck">Снять «проверено»</button>':''}</div>`;
+}
+function closeSummary(j){const r=calc(j);const c=j.close;return `<h3 class="sec">Отчёт Ивана · ${esc(fd(c.at))}</h3><div class="card">
+  <ul class="lst">${(c.items||[]).map(i=>`<li class="${i.done?'':'off'}"><span class="sp1">${i.done?'✓':'✗'} ${esc(i.work)}</span><b>${esc(rub(i.price))}</b></li>`).join('')}</ul>
+  <p style="margin:6px 0">Получено ${esc(rub(c.sum))} · ${esc(PAY[c.method]||'')}</p>
+  ${(c.mats||[]).length?`<p style="margin:6px 0;font-size:14px">Материалы: ${c.mats.map(m=>esc(m.name)+' ×'+esc(m.qty||1)+' '+esc(rub(num(m.cost)*(num(m.qty)||1)))+' ('+(m.src==='sklad'?'склад':'купил')+')').join('; ')}</p>`:''}
+  ${c.comment?`<pre class="txt">${esc(c.comment)}</pre>`:''}
+  <div class="sum"><span>Расходы</span><b>${esc(rub(r.M))}</b><span>Прибыль</span><b>${esc(rub(r.N))}</b><span>Доля Ивана (${esc(r.pct)}%)</span><b>${esc(rub(r.P))}</b><span>Влияние на расчёт</span><b class="${r.R<0?'red':'grn'}">${r.R>0?'+':''}${esc(rub(r.R))}</b></div>
+  <button class="sm" data-a="close" data-id="${esc(j.id)}" style="margin-top:8px">Исправить отчёт</button></div>`}
+function edRead(){
+  const j=S.ed; if(!j) return;
+  const v=id=>$('#'+id)?.value;
+  const nm=v('eCl'); if(nm!==undefined){const hit=[...S.clients.entries()].find(([,c])=>c.name===nm); if(hit){j.clientId=hit[0];j.clientName=hit[1].name} else {j.clientId='';j.clientName=nm}}
+  for(const [id,k] of [['eD','date'],['eT','time'],['eSrc','source'],['ePay','payHow'],['ePN','payNote'],['eTask','task']]) if(v(id)!==undefined) j[k]=v(id);
+  if(v('ePct')!==undefined) j.pct=num(v('ePct'));
+  document.querySelectorAll('[data-it]').forEach(e=>{const i=j.items[+e.dataset.k];if(!i)return;const f=e.dataset.it;i[f]=f==='on'?e.checked:f==='price'?num(e.value):e.value});
+}
+function edDraw(){openSheet(edHtml());snap()}
+function openJob(id){S.ed=plain(S.jobs.get(id));edDraw()}
+function startJob(cid,src){S.ed=newJob(cid,src);edDraw()}
+function jobText(j){
+  const c=S.clients.get(j.clientId)||{};
+  const it=(j.items||[]).filter(i=>i.on);const tot=it.reduce((a,i)=>a+num(i.price),0);
+  return [`План работы ${fd(j.date)}${j.time?' '+j.time:''}`,`${c.name||j.clientName}`,c.addr||'',c.coord?('Координаты: '+c.coord):'',(c.phones||[]).length?'Тел.: '+c.phones.join(', '):'', '',
+    ...it.map(i=>`• ${i.work} — ${i.price}`),`Итого: ${tot} руб`,'',j.task||'','',`Оплата: ${HOW[j.payHow]||''}${j.payNote?' — '+j.payNote:''}`].filter((x,k,a)=>!(x===''&&a[k-1]==='')).join('\n');
+}
+async function saveJob(status){
+  edRead(); const j=S.ed;
+  if(!j.clientId){
+    if(!j.clientName){toast('Выберите клиента');return}
+    const id='n'+uid(); const nc={name:j.clientName,place:'',addr:'',coord:'',phones:[],equip:'',regime:'',note:'',active:true,regs:[{id:'to',work:'ТО (сервисное обслуживание)',price:0,months:6,last:'',note:''}],hist:[],src:'создан из заявки'};
+    await w('clients/'+id,nc); j.clientId=id;
+  }
+  if($('#eToReg')?.checked){
+    const c=plain(S.clients.get(j.clientId)); let ch=false;
+    for(const i of j.items) if(!i.regId&&i.work){const r={id:'r'+uid(),work:i.work,price:num(i.price),months:12,last:'',note:''};c.regs.push(r);i.regId=r.id;i.months=12;ch=true}
+    if(ch) await w('clients/'+j.clientId,{regs:c.regs},true);
+  }
+  if(status) j.status=status;
+  if(!j.id) j.id='j'+uid();
+  j.updated=new Date().toISOString();
+  const {id,...data}=j; await w('jobs/'+id,plain(data));
+  toast(status==='assigned'?'Отправлено Ивану':'Сохранено'); closeSheet();
+}
+
+/* ---- close form (Иван) ---- */
+function closeInit(id){
+  const j=plain(S.jobs.get(id));
+  const c=j.close||{items:(j.items||[]).filter(i=>i.on).map(i=>({regId:i.regId||'',work:i.work,price:num(i.price),done:true})),sum:null,method:HOW2PAY[j.payHow]||'nal_ivan',mats:[],fuel:'',helper:'',other:'',comment:'',at:today()};
+  S.cl={id,j,c}; clDraw();
+}
+function clHtml(){
+  const {j,c}=S.cl; const cl=S.clients.get(j.clientId)||{};
+  const auto=c.items.filter(i=>i.done).reduce((a,i)=>a+num(i.price),0);
+  const r=calc({...j,close:{...c,sum:c.sum??auto}});
+  return `<div class="sbar"><button class="ghost" data-a="x" aria-label="Закрыть">✕</button><h2>Закрыть заказ</h2></div>
+  <p style="margin:0 0 10px"><b>${esc(cl.name||j.clientName)}</b> · план ${esc(fd(j.date))}</p>
+  <div class="f" style="max-width:220px"><label for="cAt">Дата выезда</label><input type="date" id="cAt" value="${esc(c.at)}"></div>
+  <h3 class="sec">Что сделано</h3>
+  ${c.items.map((i,k)=>`<div class="row" style="margin-bottom:6px"><label class="chk sp1"><input type="checkbox" data-ci="done" data-k="${k}" ${i.done?'checked':''}><input data-ci="work" data-k="${k}" value="${esc(i.work)}"></label><input data-ci="price" data-k="${k}" inputmode="numeric" value="${esc(i.price)}" style="width:110px" aria-label="цена"></div>`).join('')}
+  <button class="sm" data-a="caddw">+ доп. работа</button>
+  <div class="g2" style="margin-top:12px"><div class="f"><label for="cSum">Получено с клиента</label><input id="cSum" inputmode="numeric" value="${esc(c.sum??auto)}"></div>
+  <div class="f"><label for="cM">Как оплатили</label><select id="cM">${Object.entries(PAY).map(([k,v])=>`<option value="${k}"${c.method===k?' selected':''}>${v}</option>`).join('')}</select></div></div>
+  <h3 class="sec">Материалы</h3>
+  ${c.mats.map((m,k)=>`<div class="card"><div class="f"><label>Что</label><input list="dlMats" data-cm="name" data-k="${k}" value="${esc(m.name)}" placeholder="напр. ВВ20 ПП"></div><div class="g3"><div class="f"><label>Кол-во</label><input data-cm="qty" data-k="${k}" inputmode="numeric" value="${esc(m.qty)}"></div><div class="f"><label>Цена за шт.</label><input data-cm="cost" data-k="${k}" inputmode="numeric" value="${esc(m.cost)}"></div><div class="f"><label>Откуда</label><select data-cm="src" data-k="${k}"><option value="sklad"${m.src==='sklad'?' selected':''}>Со склада</option><option value="buy"${m.src!=='sklad'?' selected':''}>Купил сам</option></select></div></div><button class="sm ghost red" data-a="cdelm" data-k="${k}">убрать</button></div>`).join('')}
+  <button class="sm" data-a="caddm">+ материал</button>
+  <div class="g3" style="margin-top:12px"><div class="f"><label for="cF">Бензин</label><input id="cF" inputmode="numeric" value="${esc(c.fuel)}"></div><div class="f"><label for="cH">Помощник</label><input id="cH" inputmode="numeric" value="${esc(c.helper)}"></div><div class="f"><label for="cO">Другое</label><input id="cO" inputmode="numeric" value="${esc(c.other)}"></div></div>
+  <div class="f"><label for="cC">Комментарий: что сделано, что рекомендовать в следующий раз</label><textarea id="cC">${esc(c.comment)}</textarea></div>
+  <div class="panel"><div class="sum"><span>Сумма</span><b>${esc(rub(r.S))}</b><span>Расходы</span><b>${esc(rub(r.M))}</b><span>Прибыль</span><b>${esc(rub(r.N))}</b><span>Доля Ивана (${esc(r.pct)}%)</span><b>${esc(rub(r.P))}</b><span>${r.R<0?'Иван должен Денису':'Денис должен Ивану'}</span><b class="${r.R<0?'red':'grn'}">${esc(rub(Math.abs(r.R)))}</b></div>
+  ${c.method==='wait'?'<p class="mut" style="margin:6px 0 0">Пока клиент не заплатил, в расчёт не идёт.</p>':''}</div>
+  <div class="foot"><button class="pri" data-a="cdone">Закрыть заказ</button><button data-a="x">Отмена</button></div>`;
+}
+function clRead(){
+  const c=S.cl?.c; if(!c) return; const v=id=>$('#'+id)?.value;
+  document.querySelectorAll('[data-ci]').forEach(e=>{const i=c.items[+e.dataset.k];if(!i)return;const f=e.dataset.ci;i[f]=f==='done'?e.checked:f==='price'?num(e.value):e.value});
+  document.querySelectorAll('[data-cm]').forEach(e=>{const m=c.mats[+e.dataset.k];if(!m)return;const f=e.dataset.cm;m[f]=f==='name'||f==='src'?e.value:e.value===''?'':num(e.value)});
+  c.mats.forEach(m=>{if(m.cost===''&&m.name){const p=(set().prices||[]).find(p=>p.n===m.name);if(p)m.cost=p.p}});
+  if(v('cAt')!==undefined)c.at=v('cAt'); if(v('cM')!==undefined)c.method=v('cM');
+  if(v('cSum')!==undefined)c.sum=v('cSum')===''?null:num(v('cSum'));
+  for(const [id,k] of [['cF','fuel'],['cH','helper'],['cO','other']]) if(v(id)!==undefined)c[k]=v(id)===''?'':num(v(id));
+  if(v('cC')!==undefined)c.comment=v('cC');
+}
+function clDraw(){const y=$('#sheetIn').scrollTop;openSheet(clHtml());$('#sheetIn').scrollTop=y;snap()}
+async function closeDone(){
+  clRead(); const {id,j,c}=S.cl;
+  if(c.sum==null) c.sum=c.items.filter(i=>i.done).reduce((a,i)=>a+num(i.price),0);
+  c.mats=c.mats.filter(m=>m.name||num(m.cost));
+  c.by=S.role; c.saved=new Date().toISOString();
+  const jd={...j,close:c,status:j.status==='checked'?'checked':'done',updated:c.saved}; delete jd.id;
+  await w('jobs/'+id,plain(jd));
+  const cl=S.clients.get(j.clientId);
+  if(cl){
+    const regs=plain(cl.regs||[]); let ch=false;
+    for(const i of c.items) if(i.done&&i.regId){const r=regs.find(r=>r.id===i.regId); if(r&&(!r.last||r.last<c.at)){r.last=c.at; delete r.snooze; ch=true}}
+    const hist=plain(cl.hist||[]).filter(h=>h.job!==id);
+    hist.push({d:c.at,t:c.items.filter(i=>i.done).map(i=>i.work).join(', ')+(c.comment?' | '+c.comment:''),p:String(c.sum),s:'CRM',job:id});
+    try{await w('clients/'+j.clientId,{regs,hist:hist.slice(-20)},true)}catch(e){}
+  }
+  toast('Заказ закрыт'); closeSheet();
+}
+
+/* ---- client card ---- */
+function clientHtml(id){
+  const c=S.clients.get(id)||{}; const jobs=[...S.jobs.values()].filter(j=>j.clientId===id).sort((a,b)=>a.date<b.date?1:-1);
+  const map=mapUrl(c);
+  return `<div class="sbar"><button class="ghost" data-a="x" aria-label="Закрыть">✕</button><h2>${esc(c.name)}</h2><button class="pri sm" data-a="mk" data-id="${esc(id)}">Заявка</button></div>
+  <div class="g2"><div class="f"><label for="kN">Имя</label><input id="kN" value="${esc(c.name)}"></div><div class="f"><label for="kP">Посёлок / место</label><input id="kP" value="${esc(c.place)}"></div></div>
+  <div class="f"><label for="kA">Адрес ${map?`· <a href="${esc(map)}" target="_blank" rel="noopener">карта</a>`:''}</label><input id="kA" value="${esc(c.addr)}"></div>
+  <div class="g2"><div class="f"><label for="kC">Координаты</label><input id="kC" value="${esc(c.coord)}"></div><div class="f"><label for="kT">Телефоны (через запятую)</label><input id="kT" value="${esc((c.phones||[]).join(', '))}"></div></div>
+  <div class="f"><label for="kE">Оборудование</label><textarea id="kE">${esc(c.equip)}</textarea></div>
+  <div class="f"><label for="kNo">Заметки (въезд, пропуск, кто платит)</label><textarea id="kNo" style="min-height:60px">${esc(c.note)}</textarea></div>
+  <label class="chk" style="margin-bottom:10px"><input type="checkbox" id="kAc" ${c.active?'checked':''}> Активный клиент (участвует в предложениях)</label>
+  <h3 class="sec">Регламент работ</h3><p class="mut" style="margin:0 0 6px;font-size:14px">Как в ваших КП: работа, цена, раз в сколько месяцев и когда делали последний раз. «Отложено до» — система не предложит раньше.</p>
+  <div class="scroll"><table class="regt"><thead><tr><th>Работа</th><th>Цена</th><th>Мес.</th><th>Последний раз</th><th>Отложено до</th><th>Не предл.</th><th></th></tr></thead><tbody>
+  ${(c.regs||[]).map((r,k)=>`<tr class="${r.off?'off':''}"><td style="min-width:170px"><input data-rg="work" data-k="${k}" value="${esc(r.work)}"></td><td style="width:120px"><input data-rg="price" data-k="${k}" inputmode="numeric" value="${esc(r.price)}"></td><td style="width:64px"><input data-rg="months" data-k="${k}" inputmode="numeric" value="${esc(r.months)}"></td><td><input type="date" data-rg="last" data-k="${k}" value="${esc(r.last)}"></td><td><input type="date" data-rg="snooze" data-k="${k}" value="${esc(r.snooze||'')}"></td><td><input type="checkbox" data-rg="off" data-k="${k}" ${r.off?'checked':''} style="width:22px;height:22px"></td><td><button class="sm ghost" data-a="rdel" data-k="${k}" aria-label="удалить">✕</button></td></tr>`).join('')}
+  </tbody></table></div><button class="sm" data-a="radd">+ работа в регламент</button>
+  <div class="foot"><button class="pri" data-a="ksave" data-id="${esc(id)}">Сохранить карточку</button><button data-a="x">Закрыть</button></div>
+  ${jobs.length?`<h3 class="sec">Заявки</h3>`+jobs.map(jobLine).join(''):''}
+  <h3 class="sec">История (${esc(c.nvis||0)} визитов всего)</h3>
+  <ul class="lst">${[...(c.hist||[])].reverse().map(h=>`<li><b>${esc(fd(h.d))}</b><span class="sp1">${esc(h.t||'—')}</span><span class="mut">${esc(h.p)}</span></li>`).join('')||'<li class="mut">нет</li>'}</ul>
+  <p class="mut" style="font-size:13px">${esc(c.src||'')}</p>`;
+}
+function clientRead(id){
+  const c=plain(S.clients.get(id)||{}); const v=i=>$('#'+i)?.value;
+  c.name=v('kN')||c.name;c.place=v('kP');c.addr=v('kA');c.coord=v('kC');c.phones=String(v('kT')||'').split(',').map(s=>s.trim()).filter(Boolean);c.equip=v('kE');c.note=v('kNo');c.active=$('#kAc').checked;
+  document.querySelectorAll('[data-rg]').forEach(e=>{const r=c.regs[+e.dataset.k];if(!r)return;const f=e.dataset.rg;if(f==='off')r.off=e.checked;else if(f==='price'||f==='months')r[f]=num(e.value);else if(f==='snooze'){if(e.value)r.snooze=e.value;else delete r.snooze}else r[f]=e.value});
+  return c;
+}
+let kDraft=null;
+function openClient(id){kDraft={id};openSheet(clientHtml(id))}
+
+/* ---------- events ---------- */
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a]'); if(!b||b.tagName==='SELECT') return;
+  const a=b.dataset.a, id=b.dataset.id;
+  if(b.tagName==='A') e.preventDefault();
+  try{
+  if(a==='x') closeSheet();
+  else if(a==='mk'){closeSheet();startJob(id,'suggest')}
+  else if(a==='new') startJob('', 'request');
+  else if(a==='edit') openJob(id);
+  else if(a==='close') closeInit(id);
+  else if(a==='card') openClient(id);
+  else if(a==='newcl'){const nid='n'+uid();await w('clients/'+nid,{name:'Новый клиент',place:'',addr:'',coord:'',phones:[],equip:'',regime:'',note:'',active:true,regs:[{id:'to',work:'ТО (сервисное обслуживание)',price:0,months:6,last:'',note:''}],hist:[],src:'создан вручную'});setTimeout(()=>openClient(nid),300)}
+  else if(a==='addit'){edRead();S.ed.items.push({work:'',price:0,on:true});edDraw()}
+  else if(a==='save') await saveJob(S.ed.status==='cancelled'?'draft':null);
+  else if(a==='send') await saveJob('assigned');
+  else if(a==='cancel'){if(b.dataset.sure){await saveJob('cancelled')}else{b.dataset.sure=1;b.textContent='Точно отменить? Нажмите ещё раз'}}
+  else if(a==='deljob'){if(b.dataset.sure){await del('jobs/'+S.ed.id);toast('Удалено');closeSheet()}else{b.dataset.sure=1;b.textContent='Удалить навсегда? Ещё раз'}}
+  else if(a==='check') await saveJob('checked');
+  else if(a==='uncheck'){S.ed.status='done';edDraw()}
+  else if(a==='copy'){edRead();const t=jobText(S.ed);try{await navigator.clipboard.writeText(t);toast('Текст скопирован — вставьте в WhatsApp')}catch(_){openSheet(`<div class="sbar"><button class="ghost" data-a="x">✕</button><h2>Текст задания</h2></div><p class="mut">Выделите и скопируйте:</p><textarea style="min-height:60vh">${esc(t)}</textarea>`)}}
+  else if(a==='caddw'){clRead();S.cl.c.items.push({work:'',price:0,done:true});clDraw()}
+  else if(a==='caddm'){clRead();S.cl.c.mats.push({name:'',qty:1,cost:'',src:'sklad'});clDraw()}
+  else if(a==='cdelm'){clRead();S.cl.c.mats.splice(+b.dataset.k,1);clDraw()}
+  else if(a==='cdone') await closeDone();
+  else if(a==='radd'||a==='rdel'){const c=clientRead(kDraft.id);if(a==='radd')c.regs.push({id:'r'+uid(),work:'',price:0,months:12,last:''});else c.regs.splice(+b.dataset.k,1);S.clients.set(kDraft.id,c);openSheet(clientHtml(kDraft.id))}
+  else if(a==='ksave'){const c=clientRead(id);const {name,place,addr,coord,phones,equip,note,active,regs}=c;await w('clients/'+id,plain({name,place,addr,coord,phones,equip,note,active,regs}),true);toast('Карточка сохранена');closeSheet()}
+  else if(a==='addmv'){const am=num($('#mvA').value);if(!am){toast('Введите сумму');return}await w('moves/m'+uid(),{date:$('#mvD').value||today(),dir:$('#mvDir').value,amount:am,note:$('#mvN').value});toast('Добавлено')}
+  else if(a==='delmv'){if(b.dataset.sure){await del('moves/'+id)}else{b.dataset.sure=1;b.textContent='точно?'}}
+  else if(a==='saveset'){const pr=$('#stPr').value.split('\n').map(l=>l.split(';')).filter(x=>x[0]&&x[0].trim()).map(x=>({n:x[0].trim(),p:num(x[1])}));
+    await w('settings/main',{...set(),pct:num($('#stP').value)||60,opening:num($('#stO').value),openingDate:$('#stOD').value,openingNote:$('#stON').value,prices:pr});toast('Настройки сохранены')}
+  }catch(err){}
+});
+document.addEventListener('change',async e=>{
+  const t=e.target;
+  if(t.id==='hor'){S.horizon=+t.value;render();return}
+  if(t.id==='call'){S.showAll=t.checked;render();return}
+  if(t.matches('[data-a=snz]')){const id=t.dataset.id,v=t.value;if(!v)return;
+    const c=plain(S.clients.get(id));let until='';
+    if(v==='date'){openSheet(`<div class="sbar"><button class="ghost" data-a="x">✕</button><h2>Отложить до даты</h2></div><p>${esc(c.name)}</p><div class="f"><label for="snD">Не предлагать до</label><input type="date" id="snD" value="${addM(today(),1)}"></div><button class="pri" id="snOk">Отложить</button>`);
+      $('#snOk').onclick=async()=>{const d=$('#snD').value;if(!d)return;const t2=today(),lim=addD(t2,S.horizon);c.regs.forEach(r=>{if(!r.off&&r.last&&regNext(r)<=lim)r.snooze=d});await w('clients/'+id,{regs:c.regs},true).catch(()=>{});toast('Отложено до '+fd(d));closeSheet()};return}
+    const t2=today(),lim=addD(t2,S.horizon);
+    try{
+    if(v==='off'){c.regs.forEach(r=>{if(!r.off&&r.last&&regNext(r)<=lim)r.off=true});await w('clients/'+id,{regs:c.regs},true);toast('Больше не предлагаем (можно вернуть в карточке)')}
+    else if(v==='arch'){await w('clients/'+id,{active:false},true);toast('Клиент переведён в неактивные')}
+    else{until=addD(t2,+v);c.regs.forEach(r=>{if(!r.off&&r.last&&regNext(r)<=lim)r.snooze=until});await w('clients/'+id,{regs:c.regs},true);toast('Отложено до '+fd(until))}
+    }catch(_){}
+    return}
+  if(S.ed&&t.closest('#sheetIn')&&(t.matches('[data-it]')||t.id==='eCl')){const prev=S.ed.clientId;edRead();if(t.id==='eCl'&&S.ed.clientId&&S.ed.clientId!==prev){const n=newJob(S.ed.clientId,S.ed.source);Object.assign(S.ed,{items:n.items,task:n.task})}edDraw();return}
+  if(S.cl&&t.closest('#sheetIn')&&(t.matches('[data-ci],[data-cm]')||['cM','cSum','cF','cH','cO'].includes(t.id))){clRead();if(t.matches('[data-ci]'))S.cl.c.sum=null;clDraw();return}
+});
+document.addEventListener('input',e=>{if(e.target.id==='cq'){S.q=e.target.value;clearTimeout(S.qt);S.qt=setTimeout(()=>{const p=e.target.selectionStart;$('#view').innerHTML=vClients();const i=$('#cq');i.focus();i.setSelectionRange(p,p)},250)}
+  else if(S.ed&&e.target.closest('#sheetIn')) {edRead();snap()} else if(S.cl&&e.target.closest('#sheetIn')){clRead();snap()}});
+
+/* ---------- hot reload: keep drafts ---------- */
+function snap(){try{localStorage.setItem('crmDraft',JSON.stringify({view:S.view,ed:S.ed,cl:S.cl}))}catch(_){}}
+function boot(d){d=d||{};if(d.view)S.view=d.view;if(location.hash.length>1)S.view=location.hash.slice(1);S._restore=d;start()}
+
+/* ---------- start ---------- */
+function note(t){const n=$('#note');n.textContent=t;n.style.display=t?'block':'none'}
+function lists(){
+  $('#dlClients').innerHTML=[...S.clients.values()].filter(c=>c.active).map(c=>`<option value="${esc(c.name)}">`).join('');
+  $('#dlMats').innerHTML=(set().prices||[]).map(p=>`<option value="${esc(p.n)}">`).join('');
+}
+async function start(){
+  navDraw(); $('#view').innerHTML='<div class="empty">Загружаю базу…</div>';
+  const tm=setTimeout(()=>note('База пока не отвечает — данные могут быть неполными или устаревшими.'),10000);
+  const db=S.db; S.owner=!!S.isAdmin;
+  S.role=S.owner?'denis':'ivan';
+  $('#who').textContent=S.owner?'· Денис':'· Иван';
+  const rb=$('#roleBtn'); if(S.owner){rb.hidden=false;rb.onclick=()=>{S.role=S.role==='denis'?'ivan':'denis';rb.textContent=S.role==='denis'?'Как видит Иван':'Мой вид';$('#who').textContent=S.role==='denis'?'· Денис':'· Иван (просмотр)';S.view=S.role==='denis'?'plan':'ivan';render()}}
+  
+  const ok=k=>{S.loaded[k]=1;if(S.loaded.c&&S.loaded.j){clearTimeout(tm);note('')}};
+  const sub=(path,map,k)=>db.collection(path).onSnapshot(s=>{
+      for(const ch of s.docChanges()){if(ch.type==='removed')map.delete(ch.doc.id);else map.set(ch.doc.id,{...ch.doc.data(),id:ch.doc.id})}
+      if(!s.metadata.fromCache) ok(k); if(k==='c') lists(); render();
+    },err=>{clearTimeout(tm);note('Ошибка базы: '+(err?.message||err?.code));});
+  sub('clients',S.clients,'c'); sub('jobs',S.jobs,'j'); sub('moves',S.moves,'m');
+  db.doc('settings/main').onSnapshot(s=>{S.settings=s.exists?{...s.data()}:{};lists();render()},()=>{});
+  const r=S._restore||{};
+  if(r.ed){S.ed=r.ed;setTimeout(edDraw,600)} else if(r.cl){S.cl=r.cl;setTimeout(clDraw,600)}
+}
+setInterval(snap,3000);
+firebase.initializeApp(window.FB_CONFIG);
+const fdb=firebase.firestore();
+try{fdb.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(_){}
+let booted=false;
+$('#lgForm').onsubmit=async e=>{e.preventDefault();$('#lgErr').textContent='Вхожу…';
+  try{await firebase.auth().signInWithEmailAndPassword($('#lgE').value.trim(),$('#lgP').value)}
+  catch(err){$('#lgErr').textContent=err.code==='auth/network-request-failed'?'Нет связи с сервером — включите VPN':'Неверный e-mail или пароль'}};
+$('#outBtn').onclick=()=>{if(confirm('Выйти из приложения?'))firebase.auth().signOut().then(()=>location.reload())};
+firebase.auth().onAuthStateChanged(u=>{
+  if(!u){$('#login').style.display='block';$('#nav').style.display='none';$('#view').style.display='none';$('#who').textContent='';return}
+  $('#login').style.display='none';$('#nav').style.display='';$('#view').style.display='';$('#outBtn').hidden=false;
+  if(booted)return; booted=true;
+  S.db=fdb; S.user=u;
+  S.isAdmin=(window.ADMINS||[]).includes((u.email||'').toLowerCase());
+  S.user={isOwner:async()=>S.isAdmin};
+  let d={};try{d=JSON.parse(localStorage.getItem('crmDraft')||'{}')}catch(_){}
+  if(!S.isAdmin) d={};
+  boot(d);
+});
+/* backup / import for admin */
+window.crmExport=async()=>{const out={};for(const c of ['clients','jobs','moves','settings']){const q=await fdb.collection(c).get();out[c]={};q.forEach(x=>out[c][x.id]=x.data())}
+  const b=new Blob([JSON.stringify(out)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='crm-backup-'+today()+'.json';a.click()};
+window.crmImport=async file=>{const data=JSON.parse(await file.text());let n=0;
+  for(const [c,docs] of Object.entries(data)){const ids=Object.keys(docs);for(let i=0;i<ids.length;i+=400){const b=fdb.batch();for(const id of ids.slice(i,i+400)){b.set(fdb.collection(c).doc(id),docs[id]);n++}await b.commit()}}
+  toast('Загружено документов: '+n)};
+}
+</script>
+</body>
+</html>
