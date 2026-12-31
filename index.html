@@ -95,6 +95,13 @@ td.n{text-align:end;white-space:nowrap}
 .chk{display:flex;gap:10px;align-items:flex-start}
 .chk input{width:22px;height:22px;flex:none;margin-top:3px}
 .empty{padding:24px;text-align:center;color:var(--mut);background:var(--pl2);border-radius:8px}
+.itr{display:grid;grid-template-columns:minmax(0,1fr) 64px 100px 90px 40px;gap:6px;align-items:center;margin-bottom:6px}
+.itr .s{text-align:end;white-space:nowrap;font-weight:600}
+.ith{font-size:13px;color:var(--mut)}
+@media(max-width:560px){.itr{grid-template-columns:64px 1fr 1fr 40px}.itr .w{grid-column:1/-1}.itr.ith .w{display:none}}
+.seg{display:inline-flex;border:1px solid var(--ln);border-radius:6px;overflow:hidden}.seg button{border:0;border-radius:0;min-height:36px;padding:4px 12px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.wk{display:grid;gap:8px}.wk .day{border:1px solid var(--ln);border-radius:8px;padding:8px 10px}.wk .day.td{border-color:var(--ink)}
+.wk .jr{display:flex;gap:8px;padding:6px 0;border-top:1px dashed var(--ln);cursor:pointer}.wk .jr:first-of-type{border-top:0}
 .ckrow{display:flex;gap:8px;align-items:center;margin-bottom:6px}
 .ckrow .cb{width:24px;height:24px;flex:none}
 .ckrow .w{flex:1}
@@ -114,6 +121,7 @@ pre.txt{white-space:pre-wrap;background:var(--pl2);padding:12px;border-radius:6p
 <div id="toast" role="status"></div>
 <datalist id="dlClients"></datalist>
 <datalist id="dlMats"></datalist>
+<datalist id="dlWorks"></datalist>
 <datalist id="dlSlots"><option value="9:30–11:00"><option value="11:00–13:00"><option value="13:00–15:00"><option value="15:00–17:00"><option value="17:00–19:00"><option value="весь день"></datalist>
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -139,7 +147,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3200)};
 
 /* ---------- state ---------- */
-const S={db:null,user:null,owner:false,role:'denis',clients:new Map(),jobs:new Map(),moves:new Map(),settings:{},loaded:{c:0,j:0,m:0,s:0},view:'plan',ed:null,cl:null,q:'',showAll:false,horizon:30,rg:'',om:{},readonly:false};
+const S={db:null,user:null,owner:false,role:'denis',clients:new Map(),jobs:new Map(),moves:new Map(),settings:{},loaded:{c:0,j:0,m:0,s:0},view:'plan',ed:null,cl:null,q:'',showAll:false,horizon:30,rg:'',om:{},calMode:'day',calD:'',readonly:false};
 const DEF={pct:60,opening:0,openingDate:'',openingNote:'',prices:[]};
 const set=()=>({...DEF,...S.settings});
 
@@ -147,7 +155,7 @@ const PAY={nal_ivan:'Наличными Ивану',card_ivan:'На карту �
 const IVAN_PAY=['nal_ivan','card_ivan','ip_ivan'];
 const HOW={ivan:'Взять деньги (Иван)',invoice:'Счёт ИП Ивана',denis:'Деньги не брать — оплачу я',free:'Бесплатно / гарантия'};
 const HOW2PAY={ivan:'nal_ivan',invoice:'ip_ivan',denis:'denis',free:'free'};
-const ST={draft:'Заявка',assigned:'Заказ у Ивана',done:'Выполнен, проверить',checked:'Проверен',cancelled:'Отменён'};
+const ST={draft:'Заявка',assigned:'В расписании',done:'Выполнен, проверить',checked:'Проверен',cancelled:'Отменён'};
 
 /* ---------- money math (как в Google-таблице) ---------- */
 function calc(j){
@@ -197,8 +205,8 @@ async function del(path){try{await S.db.doc(path).delete()}catch(e){toast('Не 
 const plain=o=>JSON.parse(JSON.stringify(o));
 
 /* ---------- nav ---------- */
-const VIEWS_D=[['plan','Сегодня'],['jobs','Все заказы'],['clients','Клиенты'],['money','Расчёты']];
-const VIEWS_I=[['ivan','Мои выезды'],['soon','Скоро'],['done','Закрытые'],['money','Расчёт']];
+const VIEWS_D=[['plan','Сегодня'],['cal','Календарь'],['jobs','Все заказы'],['clients','Клиенты'],['money','Расчёты']];
+const VIEWS_I=[['req','Заявки'],['cal','Календарь'],['soon','Скоро'],['done','Закрытые'],['money','Расчёт']];
 function navDraw(){
   const vs=S.role==='denis'?VIEWS_D:VIEWS_I;
   if(!vs.some(v=>v[0]===S.view)) S.view=vs[0][0];
@@ -209,22 +217,23 @@ addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h){S.view=h
 /* ---------- render ---------- */
 let rq=0;
 function render(){ if(rq) return; rq=requestAnimationFrame(()=>{rq=0;navDraw();const v=S.view;
-  const f={plan:vPlan,jobs:vJobs,clients:vClients,money:()=>vMoney()+(S.role==='denis'?`<div class="card" style="margin-top:18px"><h3>Резервная копия</h3><div class="row"><button class="sm" onclick="crmExport()">Скачать копию базы</button><label class="sm ghost" style="cursor:pointer">Загрузить из файла<input type="file" accept=".json" hidden onchange="if(this.files[0]&&confirm('Загрузить данные из файла? Документы с теми же номерами будут заменены.'))crmImport(this.files[0])"></label></div></div>`:''),ivan:vIvan,soon:vSoon,done:vDone}[v]||vPlan;
+  const f={plan:vPlan,jobs:vJobs,clients:vClients,money:()=>vMoney()+(S.role==='denis'?`<div class="card" style="margin-top:18px"><h3>Резервная копия</h3><div class="row"><button class="sm" onclick="crmExport()">Скачать копию базы</button><label class="sm ghost" style="cursor:pointer">Загрузить из файла<input type="file" accept=".json" hidden onchange="if(this.files[0]&&confirm('Загрузить данные из файла? Документы с теми же номерами будут заменены.'))crmImport(this.files[0])"></label></div></div>`:''),ivan:vCal,cal:vCal,req:vReq,soon:vSoon,done:vDone}[v]||vPlan;
   if(document.activeElement&&$('#view').contains(document.activeElement)&&document.activeElement.matches('input,textarea,select')) return; // не трогаем поле в фокусе
   $('#view').innerHTML=f(); for(const d of $('#view').querySelectorAll('details[data-o]')) if(d.dataset.o in S.om) d.open=S.om[d.dataset.o]; }) }
 
 function jobLine(j){
   const c=S.clients.get(j.clientId)||{};
-  const tot=(j.items||[]).filter(i=>i.on).reduce((a,i)=>a+num(i.price),0);
+  const tot=(j.items||[]).filter(i=>i.on!==false).reduce((a,i)=>a+itTot(i),0);
   const st=j.status==='assigned'?'y':'';
-  return `<div class="card"><div class="row"><span class="tag ${st}">${esc(ST[j.status]||j.status)}</span><b>${esc(fd(j.date))}${j.time?' '+esc(j.time):''}</b><h3 class="sp1">${esc(c.name||j.clientName||'Клиент?')}</h3><span>${esc(rub(j.close?j.close.sum:tot))}</span></div>
-  <div class="mut" style="margin:4px 0">${esc((j.items||[]).filter(i=>i.on).map(i=>i.work).join(', ')||'работы не выбраны')}</div>
+  const pr=j.status==='draft'&&j.prop?.date?`<span class="tag y">Иван предлагает ${esc(fd(j.prop.date))}${j.prop.time?' '+esc(j.prop.time):''}</span>`:'';
+  return `<div class="card"><div class="row"><span class="tag ${st}">${esc(ST[j.status]||j.status)}</span><b>${j.date?esc(fd(j.date))+(j.time?' '+esc(j.time):''):'<span class="mut">без даты</span>'}</b><h3 class="sp1">${esc(c.name||j.clientName||'Клиент?')}</h3><span>${esc(rub(j.close?j.close.sum:tot))}</span></div>
+  ${pr?`<div style="margin:6px 0">${pr}${j.prop.note?' <span class="mut" style="font-size:14px">'+esc(j.prop.note)+'</span>':''}</div>`:''}
+  <div class="mut" style="margin:4px 0">${esc((j.items||[]).filter(i=>i.on!==false).map(itName).join(', ')||'работы не указаны')}</div>
   <div class="row"><button class="sm ${j.status==='done'?'pri':''}" data-a="edit" data-id="${esc(j.id)}">${j.status==='done'?'Проверить':'Открыть'}</button>${j.status==='assigned'?`<button class="sm ghost" data-a="close" data-id="${esc(j.id)}">Закрыть самому</button>`:''}</div></div>`;
 }
-
 function waHello(c,s){return 'Здравствуйте! Это Денис, обслуживание фильтров воды. Подходит срок планового обслуживания вашей системы'+(s?.due?.length?' ('+s.due.map(r=>r.work).join(', ').slice(0,120)+')':'')+'. Когда вам удобно, чтобы мастер приехал?'}
-function sgLine(s){const sum=s.due.reduce((a,r)=>a+num(r.price),0);const wa=msgBtns(s.c,waHello(s.c,s));
-  return `<details class="card" data-o="s${esc(s.id)}"><summary class="sline"><b>${esc(s.c.name)}</b>${s.late>0?`<span class="tag r">просрочено ${s.late>60?Math.round(s.late/30)+' мес.':s.late+' дн.'}</span>`:s.late===0?`<span class="tag r">сегодня</span>`:`<span class="tag">через ${-s.late} дн.</span>`}${sum?`<span>${esc(rub(sum))}</span>`:''}<span class="mut">${esc(s.rg||s.c.place||'')}</span></summary>
+function sgLine(s){const sum=s.due.reduce((a,r)=>a+num(r.price),0);const wa=msgBtns(s.c,clientMsg(s.c));
+  return `<details class="card" data-o="s${esc(s.id)}"><summary class="sline"><b>${esc(s.c.name)}</b>${s.late>0?`<span class="tag r">просрочено ${s.late>60?Math.round(s.late/30)+' мес.':s.late+' дн.'}</span>`:s.late===0?`<span class="tag r">сегодня</span>`:`<span class="tag">через ${-s.late} дн.</span>`}${sum?`<span>${esc(rub(sum))}</span>`:''}<span class="mut">${esc(placeHw(s.c))}</span></summary>
    <div class="mut" style="margin:8px 0">${s.due.map(r=>esc(r.work)+(r.price?' · '+esc(rub(r.price)):'')+' · был '+esc(fd(r.last))).join('<br>')}</div>
    <div class="row"><button class="sm pri" data-a="mk" data-id="${esc(s.id)}">В заявку</button>${wa}
    <select data-a="snz" data-id="${esc(s.id)}" style="width:auto;min-height:34px;padding:4px 8px;font-size:14px"><option value="">Отложить…</option><option value="14">на 2 недели</option><option value="30">на месяц</option><option value="90">на 3 месяца</option><option value="182">на полгода</option><option value="date">до даты…</option><option value="off">больше не предлагать</option><option value="arch">клиент ушёл</option></select>
@@ -236,19 +245,20 @@ function sgCard(s){return `<div class="card"><div class="row"><h3 class="sp1">${
    <button class="sm ghost" data-a="card" data-id="${esc(s.id)}">Карточка</button></div></div>`}
 function dayLabel(d){const t=today();if(!d)return 'Без даты';if(d<t)return 'Просрочено';if(d===t)return 'Сегодня';if(d===addD(t,1))return 'Завтра';return fd(d)}
 function vPlan(){
-  const sg=suggestions().map(s=>({...s,rg:region(s.c)})).filter(s=>!S.rg||s.rg===S.rg); const now=sg.filter(s=>s.late>=0&&s.late<=365), month=sg.filter(s=>s.late<0), old=sg.filter(s=>s.late>365);
+  const sg=suggestions().map(s=>({...s,rg:dirOf(s.c)})).filter(s=>!S.rg||s.rg===S.rg); const now=sg.filter(s=>s.late>=0&&s.late<=365), month=sg.filter(s=>s.late<0), old=sg.filter(s=>s.late>365);
   const grpH=(t,l,open)=>l.length?`<details data-o="g${esc(t.slice(0,8))}" ${open?'open':''} style="margin-top:10px"><summary style="padding:6px 0"><b>${t} · ${l.length}</b></summary>${l.map(sgLine).join('')}</details>`:'';
-  const asg=[...S.jobs.values()].filter(j=>j.status==='assigned').sort((a,b)=>(a.date||'9')<(b.date||'9')?-1:1);
-  const drf=[...S.jobs.values()].filter(j=>j.status==='draft');
+  const asg=[...S.jobs.values()].filter(j=>j.status==='assigned').sort((a,b)=>((a.date||'9')+tStart(a.time))<((b.date||'9')+tStart(b.time))?-1:1);
+  const drf=[...S.jobs.values()].filter(j=>j.status==='draft').sort((a,b)=>(b.prop?.date?1:0)-(a.prop?.date?1:0)||((a.created||'')<(b.created||'')?-1:1));
   const chk=[...S.jobs.values()].filter(j=>j.status==='done');
   const b=balance(); const groups={}; asg.forEach(j=>{(groups[dayLabel(j.date)]??=[]).push(j)});
   return `<div class="row" style="margin-bottom:14px"><button class="pri" data-a="new">+ Новая заявка</button><span class="sp1"></span><a href="#money" class="tag" style="text-decoration:none;color:inherit;font-size:15px;padding:6px 12px">${esc(balText(b))}</a></div>
   <div class="big">
    <div>
      ${chk.length?`<h3 class="sec" style="margin-top:0">Иван закрыл — проверить · ${chk.length}</h3>`+chk.map(jobLine).join(''):''}
-     <h3 class="sec" style="${chk.length?'':'margin-top:0'}">Заказы у Ивана · ${asg.length}</h3>
-     ${asg.length?Object.entries(groups).map(([k,l])=>`<p class="mut" style="margin:10px 0 4px;font-weight:600">${esc(k)}</p>`+l.map(jobLine).join('')).join(''):'<div class="empty">Нет назначенных заказов</div>'}
-     ${drf.length?`<h3 class="sec">Заявки (ещё не отправлены) · ${drf.length}</h3>`+drf.map(jobLine).join(''):''}
+     <h3 class="sec" style="${chk.length?'':'margin-top:0'}">Заявки без даты · ${drf.length}</h3>
+     ${drf.length?drf.map(jobLine).join(''):'<div class="empty">Новых заявок нет</div>'}
+     <div class="row"><h3 class="sec sp1">В расписании · ${asg.length}</h3><a href="#cal" class="btn sm">Календарь</a></div>
+     ${asg.length?Object.entries(groups).map(([k,l])=>`<p class="mut" style="margin:10px 0 4px;font-weight:600">${esc(k)}</p>`+l.map(jobLine).join('')).join(''):'<div class="empty">В расписании пусто</div>'}
    </div>
    <div class="panel"><div class="row"><h2 class="sp1" style="font-size:22px;margin:0">Пора обслужить</h2>${regSel()}</div>
      <p class="mut" style="margin:6px 0 4px;font-size:14px">По регламентам клиентов. Нажмите на строку — откроются работы и кнопки. Отложенные и уже назначенные скрыты.</p>
@@ -265,16 +275,15 @@ function vJobs(){
 function vClients(){
   const q=S.q.toLowerCase();
   let l=[...S.clients.entries()].filter(([,c])=>S.showAll||c.active);
-  if(q) l=l.filter(([,c])=>[c.name,c.place,c.addr,(c.phones||[]).join(' ')].join(' ').toLowerCase().includes(q));
+  if(q) l=l.filter(([,c])=>[c.name,c.place,c.addr,dirOf(c),(c.phones||[]).join(' ')].join(' ').toLowerCase().includes(q));
   l.sort((a,b)=>a[1].name.localeCompare(b[1].name,'ru'));
   return `<div class="row"><h2 class="sp1">Клиенты · ${l.length}</h2><button data-a="newcl">+ Новый клиент</button></div>
-  <div class="row" style="margin-bottom:12px"><input id="cq" class="sp1" placeholder="Поиск: имя, посёлок, телефон" value="${esc(S.q)}"><label class="chk" style="align-items:center"><input type="checkbox" id="call" ${S.showAll?'checked':''}> и неактивные</label></div>
-  <div class="scroll"><table class="stack"><thead><tr><th>Клиент</th><th>Следующее ТО</th><th>Цена ТО</th><th>Телефон</th></tr></thead><tbody>
-  ${l.slice(0,400).map(([id,c])=>{const r=(c.regs||[]).filter(r=>!r.off&&r.last);const nx=r.map(regNext).sort()[0]||'';const late=nx&&nx<today();
-    return `<tr class="${c.active?'':'off'}"><td><a href="#clients" data-a="card" data-id="${esc(id)}">${esc(c.name)}</a></td><td class="${late?'red':''}">${esc(fd(nx))}</td><td class="n">${svcPrice(c)?esc(rub(svcPrice(c))):''}</td><td>${esc((c.phones||[])[0]||'')}</td></tr>`}).join('')}
-  </tbody></table></div>`;
+  <div class="row" style="margin-bottom:12px"><input id="cq" class="sp1" placeholder="Поиск: имя, посёлок, шоссе, телефон" value="${esc(S.q)}"><label class="chk" style="align-items:center"><input type="checkbox" id="call" ${S.showAll?'checked':''}> и неактивные</label></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Клиент</th><th>Посёлок · шоссе</th><th>Последнее ТО</th><th>Следующее ТО</th><th>Цена ТО</th></tr></thead><tbody>
+  ${l.slice(0,400).map(([id,c])=>{const r=(c.regs||[]).filter(r=>!r.off&&r.last);const nx=r.map(regNext).sort()[0]||'';const late=nx&&nx<today();const sp=svcPrice(c);
+    return `<tr class="${c.active?'':'off'}"><td><a href="#clients" data-a="card" data-id="${esc(id)}">${esc(c.name)}</a></td><td class="mut" style="font-size:14px">${esc(placeHw(c))}</td><td>${esc(fd(lastTO(c)))}</td><td class="${late?'red':''}">${esc(fd(nx))}</td><td class="n">${sp?esc(rub(sp)):''}</td></tr>`}).join('')}
+  </tbody></table></div><p class="mut" style="font-size:13px">«≈» — шоссе определено примерно, по координатам. Точное можно указать в карточке клиента.</p>`;
 }
-
 function vMoney(){
   const b=balance(), s=set();
   const rows=[];
@@ -294,39 +303,66 @@ function vMoney(){
    </tbody></table></div>
    ${den?`<h3 class="sec">Настройки</h3><div class="card"><div class="g3"><div class="f"><label for="stP">% Ивана по умолчанию</label><input id="stP" inputmode="numeric" value="${esc(s.pct)}"></div><div class="f"><label for="stO">Начальный остаток («−» Иван должен)</label><input id="stO" inputmode="numeric" value="${esc(s.opening)}"></div><div class="f"><label for="stOD">на дату</label><input type="date" id="stOD" value="${esc(s.openingDate)}"></div></div>
    <div class="g2"><div class="f"><label for="stON">Комментарий к остатку</label><input id="stON" value="${esc(s.openingNote)}"></div><div class="f"><label for="stIP">Телефон Ивана (для WhatsApp)</label><input id="stIP" inputmode="tel" value="${esc(s.ivanPhone||'')}"></div></div>
+   <div class="f"><label for="stTpl">Шаблон сообщения клиенту ({дата} — дата последнего ТО)</label><textarea id="stTpl" style="min-height:70px">${esc(s.msgTpl||TPL_DEF)}</textarea></div>
    <div class="f"><label for="stPr">Цены закупки (строка: название; цена) — подсказки для материалов</label><textarea id="stPr" style="min-height:160px">${esc((s.prices||[]).map(p=>p.n+'; '+p.p).join('\n'))}</textarea></div>
    <button class="pri" data-a="saveset">Сохранить настройки</button></div>`:''}`;
 }
 
 function ivanCard(j){
   const c=S.clients.get(j.clientId)||{};
-  const it=(j.items||[]).filter(i=>i.on); const tot=it.reduce((a,i)=>a+num(i.price),0);
+  const it=(j.items||[]).filter(i=>i.on!==false); const tot=it.reduce((a,i)=>a+itTot(i),0);
   const map=mapUrl(c);
   return `<div class="card"><div class="row"><span class="tag y">${esc(fd(j.date))}${j.time?' '+esc(j.time):''}</span><h3 class="sp1">${esc(c.name||j.clientName)}</h3></div>
   <p style="margin:6px 0">${esc(c.addr||c.place||'адрес не указан')} ${map?`· <a href="${esc(map)}" target="_blank" rel="noopener">карта</a>`:''}</p>
   ${contactBtns(c)}
   ${c.note?`<p style="margin:6px 0;font-size:14px"><b>Заметка:</b> ${esc(c.note)}</p>`:''}
-  <ul class="lst">${it.map(i=>`<li><span class="sp1">${esc(i.work)}</span><b>${esc(rub(i.price))}</b></li>`).join('')}<li><span class="sp1"><b>Итого</b></span><b>${esc(rub(tot))}</b></li></ul>
+  <ul class="lst">${it.map(i=>`<li><span class="sp1">${esc(itName(i))}</span><b>${esc(rub(itTot(i)))}</b></li>`).join('')}<li><span class="sp1"><b>Итого</b></span><b>${esc(rub(tot))}</b></li></ul>
   ${j.task?`<pre class="txt">${esc(j.task)}</pre>`:''}
   <p style="margin:6px 0"><b>Оплата:</b> ${esc(HOW[j.payHow]||'')}${j.payNote?' — '+esc(j.payNote):''}</p>
   ${c.equip?`<details><summary class="mut">Оборудование</summary><p style="font-size:14px">${esc(c.equip)}</p></details>`:''}
   <details><summary class="mut">Прошлые выезды</summary>${histHtml(c,3)}</details>
   <div class="row" style="margin-top:8px"><button class="pri" data-a="close" data-id="${esc(j.id)}">Закрыть заказ</button></div></div>`;
 }
-function regSel(){return `<select id="rgF" style="width:auto;min-height:36px;padding:4px 8px"><option value="">Все направления</option>${REGS.filter(Boolean).map(r=>`<option${S.rg===r?' selected':''}>${r}</option>`).join('')}</select>`}
+function regSel(){const hs=[...new Set([...S.clients.values()].filter(c=>c.active).map(dirOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));return `<select id="rgF" style="width:auto;min-height:36px;padding:4px 8px"><option value="">Все шоссе</option>${hs.map(r=>`<option${S.rg===r?' selected':''}>${esc(r)}</option>`).join('')}</select>`}
 function soonList(days){const t=today(),lim=addD(t,days),out=[];
   for(const [id,c] of S.clients){if(!c.active)continue;const due=(c.regs||[]).filter(r=>!r.off&&r.last&&regNext(r)<=lim&&!(r.snooze&&r.snooze>t));if(!due.length)continue;
-    const nx=due.map(regNext).sort()[0];if(dd(t,nx)>365)continue;out.push({id,c,due,next:nx,late:dd(t,nx),rg:region(c),job:openJobFor(id)})}
+    const nx=due.map(regNext).sort()[0];if(dd(t,nx)>365)continue;out.push({id,c,due,next:nx,late:dd(t,nx),rg:dirOf(c),job:openJobFor(id)})}
   return out.filter(s=>!S.rg||s.rg===S.rg).sort((a,b)=>a.next<b.next?-1:1)}
 function vSoon(){
   const l=soonList(30);
   return `<div class="row"><h2 class="sp1">Скоро подойдёт срок · ${l.length}</h2>${regSel()}</div>
   <p class="mut" style="margin:0 0 12px;font-size:14px">Клиенты, у которых срок обслуживания уже прошёл или наступит в ближайшие 30 дней. Только для просмотра — заказы назначает Денис.</p>
-  ${l.length?l.map(s=>`<details class="card" data-o="v${esc(s.id)}"><summary class="sline"><b>${esc(s.c.name)}</b>${s.late>0?`<span class="tag r">пора ${s.late>60?Math.round(s.late/30)+' мес.':s.late+' дн.'} назад</span>`:`<span class="tag">через ${-s.late} дн.</span>`}${s.job?`<span class="tag y">${s.job.status==='assigned'?'уже у вас':'Денис готовит заявку'}</span>`:''}<span class="mut">${esc(s.rg||s.c.place||'')}</span></summary>
+  ${l.length?l.map(s=>`<details class="card" data-o="v${esc(s.id)}"><summary class="sline"><b>${esc(s.c.name)}</b>${s.late>0?`<span class="tag r">пора ${s.late>60?Math.round(s.late/30)+' мес.':s.late+' дн.'} назад</span>`:`<span class="tag">через ${-s.late} дн.</span>`}${s.job?`<span class="tag y">${s.job.status==='assigned'?'уже у вас':'Денис готовит заявку'}</span>`:''}<span class="mut">${esc(placeHw(s.c))}</span></summary>
     <p style="margin:8px 0 4px">${esc(s.c.addr||s.c.place||'адрес не указан')}</p>${routeUrl(s.c)?`<div class="btns"><a class="btn sm" href="${esc(routeUrl(s.c))}" target="_blank" rel="noopener">🧭 Маршрут</a>${mapUrl(s.c)?`<a class="btn sm" href="${esc(mapUrl(s.c))}" target="_blank" rel="noopener">Карта</a>`:''}</div>`:''}
     <p class="mut" style="margin:4px 0;font-size:14px">По регламенту: ${s.due.map(r=>esc(r.work)).join(', ')}</p>
     ${s.c.equip?`<p style="font-size:14px;margin:4px 0"><b>Оборудование:</b> ${esc(s.c.equip)}</p>`:''}
     <p style="margin:8px 0 2px;font-weight:600;font-size:14px">Прошлые выезды</p>${histHtml(s.c,3)}</details>`).join(''):'<div class="empty">В ближайший месяц никого</div>'}`;
+}
+function tStart(t){const m=String(t||'').match(/(\d{1,2})[:.](\d{2})/);return m?pad(+m[1])+':'+m[2]:(t?'99':'98')}
+const WD=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+function weekStart(d){const x=pdate(d);const k=(x.getDay()+6)%7;return addD(d,-k)}
+function calJobs(d){return [...S.jobs.values()].filter(j=>j.date===d&&j.status!=='draft'&&j.status!=='cancelled').sort((a,b)=>tStart(a.time)<tStart(b.time)?-1:1)}
+function vCal(){
+  const t=today(); if(!S.calD)S.calD=t; const d=S.calD, iv=S.role==='ivan';
+  const late=[...S.jobs.values()].filter(j=>j.status==='assigned'&&j.date&&j.date<t);
+  const card=j=>j.status==='assigned'?(iv?ivanCard(j):jobLine(j)):`<div class="card off"><div class="row"><span class="tag">закрыт</span><b>${esc(j.time||'')}</b><h3 class="sp1">${esc(S.clients.get(j.clientId)?.name||j.clientName)}</h3></div></div>`;
+  const head=`<div class="row" style="margin-bottom:12px"><h2 class="sp1" style="margin:0">Календарь</h2><div class="seg"><button data-a="calm" data-m="day" aria-pressed="${S.calMode==='day'}">День</button><button data-a="calm" data-m="week" aria-pressed="${S.calMode==='week'}">Неделя</button></div></div>
+   <div class="row" style="margin-bottom:12px"><button class="sm" data-a="calp" aria-label="назад">‹</button><b class="sp1" style="text-align:center">${S.calMode==='day'?esc(WD[pdate(d).getDay()]+', '+fdl(d))+(d===t?' · сегодня':''):esc(fd(weekStart(d))+' – '+fd(addD(weekStart(d),6)))}</b><button class="sm" data-a="caln" aria-label="вперёд">›</button><button class="sm ghost" data-a="calt">Сегодня</button></div>`;
+  const lateH=late.length?`<h3 class="sec" style="margin-top:0">Не закрыты с прошлых дней · ${late.length}</h3>`+late.map(card).join(''):'';
+  if(S.calMode==='day'){const l=calJobs(d);return head+(d===t?lateH:'')+(l.length?l.map(card).join(''):'<div class="empty">На этот день ничего не назначено</div>')}
+  const ws=weekStart(d);let h='<div class="wk">';
+  for(let k=0;k<7;k++){const x=addD(ws,k),l=calJobs(x);h+=`<div class="day ${x===t?'td':''}"><b>${WD[pdate(x).getDay()]} ${esc(fd(x))}</b>${l.length?l.map(j=>{const c=S.clients.get(j.clientId)||{};return `<div class="jr" data-a="calday" data-d="${x}"><b style="min-width:52px">${esc(j.time||'—')}</b><span class="sp1">${esc(c.name||j.clientName)}<br><span class="mut" style="font-size:13px">${esc(placeHw(c))}</span></span>${j.status!=='assigned'?'<span class="tag">закрыт</span>':''}</div>`}).join(''):'<div class="mut" style="font-size:14px">—</div>'}</div>`}
+  return head+lateH+h+'</div>';
+}
+function vReq(){
+  const l=[...S.jobs.values()].filter(j=>j.status==='draft').sort((a,b)=>(a.created||'')<(b.created||'')?-1:1);
+  return `<h2>Заявки · ${l.length}</h2><p class="mut" style="margin:-6px 0 12px;font-size:14px">Заявки без даты. Предложите Денису, когда вам удобно их выполнить — он согласует с клиентом и поставит в календарь.</p>`+(l.length?l.map(j=>{const c=S.clients.get(j.clientId)||{};const it=(j.items||[]).filter(i=>i.on!==false);const p=j.prop||{};
+    return `<div class="card"><h3>${esc(c.name||j.clientName)}</h3><p style="margin:4px 0">${esc(c.addr||c.place||'')}</p><p class="mut" style="margin:0 0 4px;font-size:14px">${esc(placeHw(c))}</p>${routeUrl(c)?`<div class="btns"><a class="btn sm" href="${esc(routeUrl(c))}" target="_blank" rel="noopener">🧭 Маршрут</a></div>`:''}
+    <ul class="lst">${it.map(i=>`<li><span class="sp1">${esc(itName(i))}</span><b>${esc(rub(itTot(i)))}</b></li>`).join('')}</ul>
+    ${j.task?`<pre class="txt">${esc(j.task)}</pre>`:''}
+    <details><summary class="mut">Прошлые выезды</summary>${histHtml(c,3)}</details>
+    <div class="g3" style="margin-top:10px"><div class="f"><label for="pD${esc(j.id)}">Удобная дата</label><input type="date" id="pD${esc(j.id)}" value="${esc(p.date||'')}"></div><div class="f"><label for="pT${esc(j.id)}">Время</label><input id="pT${esc(j.id)}" list="dlSlots" value="${esc(p.time||'')}" placeholder="напр. 11:00–13:00"></div><div class="f"><label for="pN${esc(j.id)}">Комментарий</label><input id="pN${esc(j.id)}" value="${esc(p.note||'')}" placeholder="напр. или 10.01 утром"></div></div>
+    <div class="row"><button class="pri" data-a="prop" data-id="${esc(j.id)}">${p.date?'Изменить предложение':'Предложить Денису'}</button>${p.date?`<span class="mut" style="font-size:14px">Вы предложили ${esc(fd(p.date))} ${esc(p.time||'')}</span>`:''}</div></div>`}).join(''):'<div class="empty">Новых заявок нет</div>');
 }
 function vIvan(){
   const l=[...S.jobs.values()].filter(j=>j.status==='assigned').sort((a,b)=>(a.date||'9')<(b.date||'9')?-1:1);
@@ -354,8 +390,33 @@ function region(c){const k=coordOf(c);if(!k)return '';const [la,lo]=k;const dy=(
   if(a>=60&&a<120)return 'Север';if(a>=120&&a<165)return 'Северо-запад';if(a>=165||a<-160)return 'Запад';if(a>=-160&&a<-110)return 'Юго-запад';if(a>=-110&&a<-60)return 'Юг';if(a>=-60&&a<15)return 'Восток';return 'Северо-восток'}
 const REGS=['Москва','Запад','Юго-запад','Юг','Северо-запад','Север','Северо-восток','Восток',''];
 function histHtml(c,n){const h=[...(c.hist||[])].sort((a,b)=>a.d<b.d?1:-1).slice(0,n);return h.length?h.map(x=>`<div class="hl"><b>${esc(fd(x.d))}</b> ${esc(String(x.t||'—').replace(/ \| /g,' · ').slice(0,300))}</div>`).join(''):'<p class="mut" style="font-size:14px">Истории нет</p>'}
+const HW=[['Дмитровское',355],['Рогачёвское',340],['Осташковское',12],['Ярославское',26],['Щёлковское',52],['Горьковское',77],['Носовихинское',92],['Егорьевское',110],['Новорязанское',125],['Каширское',165],['Симферопольское',182],['Варшавское',190],['Калужское',214],['Киевское',237],['Минское',250],['Можайское',258],['Рублёво-Успенское',266],['Новорижское',282],['Волоколамское',295],['Пятницкое',310],['Ленинградское',322]];
+function hwGuess(c){const k=coordOf(c);if(!k)return '';
+  let best=null,bd=9;for(const o of S.clients.values()){if(!o.hw)continue;const q=coordOf(o);if(!q)continue;const d=Math.hypot((q[0]-k[0])*111,(q[1]-k[1])*63);if(d<bd){bd=d;best=o.hw}}
+  if(best)return best;
+  const dy=(k[0]-55.751)*111,dx=(k[1]-37.618)*63;if(Math.hypot(dx,dy)<15)return 'Москва';
+  const az=(Math.atan2(dx,dy)*180/Math.PI+360)%360;let m=HW[0],md=999;for(const h of HW){const d=Math.min(Math.abs(h[1]-az),360-Math.abs(h[1]-az));if(d<md){md=d;m=h}}return m[0]}
+function dirOf(c){return c.hw||hwGuess(c)}
+function placeHw(c){const h=c.hw||hwGuess(c);return (c.place||'')+(h?(c.place?' · ':'')+(c.hw?h:'≈ '+h)+(h==='Москва'?'':' ш.'):'')}
+function lastTO(c){let m='';for(const r of (c.regs||[]))if(!r.off&&isSvc(r)&&r.last>m)m=r.last;for(const h of (c.hist||[])){const d=String(h.d||'').slice(0,10);if(d>m&&ROUT.test(h.t||''))m=d}return m}
+const fdl=s=>{if(!s)return '';const [y,m,d]=s.split('-');return d+'.'+m+'.'+y};
+const TPL_DEF='Здравствуйте! Напоминаю об обслуживании системы очистки воды, последний раз делали ТО фильтров {дата}. Когда удобно запланировать работы?';
+function clientMsg(c){const d=lastTO(c);let t=set().msgTpl||TPL_DEF;if(d)return t.replace('{дата}',fdl(d));return t.replace(/,?[^,.!?]*\{дата\}/,'')}
+function splitQty(work,price){const m=String(work||'').match(/^(.*?)\s*[×xх]\s*(\d+)\s*(шт\.?)?\s*$/i);if(m&&+m[2]>1)return {work:m[1].trim(),qty:+m[2],price:Math.round(num(price)/+m[2])};return {work:String(work||''),qty:1,price:num(price)}}
+const itTot=i=>num(i.price)*(num(i.qty)||1);
+const itName=i=>i.work+((num(i.qty)||1)>1?' ×'+num(i.qty):'');
+function regItem(r){return {regId:r.id,...splitQty(r.work,r.price),months:r.months,last:r.last}}
+function buildItems(c,src){if(!c)return [{work:'',qty:1,price:0}];const t=today();const regs=(c.regs||[]).filter(r=>!r.off);
+  if(src==='suggest'){const due=regs.filter(r=>r.last&&regNext(r)<=addD(t,S.horizon));if(due.length)return due.map(regItem)}
+  if(regs.length)return regs.map(regItem);
+  const pj=[...S.jobs.values()].filter(j=>j.clientId===c.id&&j.close).sort((a,b)=>(a.close.at||'')<(b.close.at||'')?1:-1)[0];
+  if(pj)return pj.close.items.filter(i=>i.done).map(i=>({regId:i.regId||'',...splitQty(i.work,i.price)}));
+  return [{work:'ТО фильтров',qty:1,price:0}]}
+function workDict(){const m={};for(const c of S.clients.values())for(const r of (c.regs||[])){const x=splitQty(r.work,r.price);if(!x.work)continue;(m[x.work]??=[]).push(x.price)}
+  const out={};for(const [k,v] of Object.entries(m)){v.sort((a,b)=>a-b);out[k]=v[Math.floor(v.length/2)]}return out}
 function msgBtns(c,txt){const d=phoneDigits((c.phones||[])[0]);if(d.length<11)return '';
   return `<a class="btn sm" href="https://wa.me/${d}?text=${encodeURIComponent(txt||'')}" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" href="https://t.me/+${d}" target="_blank" rel="noopener" data-copy="${esc(txt||'')}">Telegram</a><a class="btn sm" href="sms:+${d}?&body=${encodeURIComponent(txt||'')}">СМС</a>`}
+document.addEventListener('click',e=>{const t=e.target.closest('a[href^="tel:"]');if(t&&!confirm('Позвонить по номеру '+t.href.slice(4)+'?'))e.preventDefault()},true);
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-copy]');if(!a||!a.dataset.copy)return;try{navigator.clipboard.writeText(a.dataset.copy).then(()=>toast('Текст скопирован — вставьте его в чат Telegram'),()=>{})}catch(_){}},true);
 function contactBtns(c,opt){opt=opt||{};const b=[];
   (c.phones||[]).forEach(p=>b.push(`<a class="btn sm" href="tel:${esc(phoneDigits(p)?'+'+phoneDigits(p):p)}">📞 ${esc(p)}</a>`));
@@ -378,37 +439,38 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#sheet').classList.contai
 /* ---- job editor (Денис) ---- */
 function newJob(cid,src){
   const c=S.clients.get(cid)||null, t=today();
-  const due=c?(c.regs||[]).filter(r=>!r.off&&r.last&&regNext(r)<=addD(t,S.horizon)):[];
-  const items=c?(c.regs||[]).filter(r=>!r.off).map(r=>({regId:r.id,work:r.work,price:num(r.price),on:src==='suggest'?due.some(d=>d.id===r.id):(c.regs||[]).some(isSvc)?isSvc(r):r.id==='to',months:r.months,last:r.last})):[];
-  const prev=[...S.jobs.values()].filter(j=>j.clientId===cid&&j.task).sort((a,b)=>a.date<b.date?1:-1)[0];
-  const lastH=c?.hist?.length?c.hist[c.hist.length-1]:null;
-  return {id:'',clientId:cid||'',clientName:c?.name||'',date:addD(t,1),time:'',status:'draft',source:src||'request',items,task:prev?.task||(lastH?.t?String(lastH.t).replace(/ \| /g,'\n'):''),payHow:'ivan',payNote:'',pct:set().pct,created:t};
+  const items=buildItems(c?{...c,id:cid}:null,src);
+  const prev=[...S.jobs.values()].filter(j=>j.clientId===cid&&j.task).sort((a,b)=>(a.date||'')<(b.date||'')?1:-1)[0];
+  const lastH=c?.hist?.length?[...c.hist].sort((a,b)=>a.d<b.d?1:-1)[0]:null;
+  return {id:'',_cl:cid||'',clientId:cid||'',clientName:c?.name||'',date:'',time:'',status:'draft',source:src||'request',items,task:prev?.task||(lastH?.t?String(lastH.t).replace(/ \| /g,'\n'):''),payHow:'ivan',payNote:'',pct:set().pct,created:t};
 }
 function edHtml(){
   const j=S.ed, c=S.clients.get(j.clientId);
-  const tot=j.items.filter(i=>i.on).reduce((a,i)=>a+num(i.price),0);
-  const ro=j.status==='checked';
+  const tot=j.items.reduce((a,i)=>a+itTot(i),0);
+  const ro=j.status==='checked', closed=j.status==='done'||j.status==='checked';
+  const rest=c?(c.regs||[]).filter(r=>!r.off&&!j.items.some(i=>i.regId===r.id)):[];
   return `<div class="sbar"><button class="ghost" data-a="x" aria-label="Закрыть">✕</button><h2>${j.id?'Заявка':'Новая заявка'}</h2><span class="tag">${esc(ST[j.status])}</span></div>
   <div class="f"><label for="eCl">Клиент</label><input id="eCl" list="dlClients" value="${esc(c?.name||j.clientName)}" placeholder="Начните вводить имя или посёлок"></div>
-  ${c?`<p class="mut" style="margin:-4px 0 4px;font-size:14px">${esc(c.addr||c.place||'')} · <a href="#" data-a="card" data-id="${esc(j.clientId)}">карточка</a></p>${contactBtns(c,{wa:1,waText:'Здравствуйте! Это Денис, обслуживание фильтров воды. Предлагаем приехать на обслуживание '+fd(j.date)+(j.time?' '+j.time:'')+'. Вам удобно?'})}`:''}
-  <div class="g2"><div class="f"><label for="eD">Дата</label><input type="date" id="eD" value="${esc(j.date)}"></div><div class="f"><label for="eT">Время</label><input id="eT" value="${esc(j.time)}" placeholder="напр. 10–12" list="dlSlots"></div></div>
-  <h3 class="sec">Работы</h3><p class="mut" style="margin:0 0 6px;font-size:14px">Отмеченные войдут в задание и сумму. Неотмеченные — «в этот раз не делаем».</p>
-  <div class="scroll"><table class="regt"><thead><tr><th></th><th>Работа</th><th>Цена</th><th>Регламент</th></tr></thead><tbody>
-  ${j.items.map((i,k)=>`<tr class="${i.on?'':'off'}"><td><input type="checkbox" data-it="on" data-k="${k}" ${i.on?'checked':''} aria-label="делать"></td><td><input data-it="work" data-k="${k}" value="${esc(i.work)}"></td><td style="width:110px"><input data-it="price" data-k="${k}" inputmode="numeric" value="${esc(i.price)}"></td><td class="mut" style="font-size:13px">${i.regId?`раз в ${esc(i.months)} мес<br>был ${esc(fd(i.last))}`:'разово'}</td></tr>`).join('')}
-  </tbody></table></div>
-  <div class="row" style="margin:6px 0 4px"><button class="sm" data-a="addit">+ работа</button>${c?'<label class="chk mut" style="font-size:14px;align-items:center"><input type="checkbox" id="eToReg"> новые работы добавить в регламент клиента</label>':''}</div>
-  <p style="font-size:18px;margin:10px 0"><b>Итого к оплате: ${esc(rub(tot))}</b></p>
-  <div class="f"><label for="eTask">Задание Ивану (подставлено из прошлого раза — поправьте)</label><textarea id="eTask" style="min-height:150px">${esc(j.task)}</textarea></div>
+  ${c?`<p class="mut" style="margin:-4px 0 4px;font-size:14px">${esc(c.addr||c.place||'')} · <a href="#" data-a="card" data-id="${esc(j.clientId)}">карточка</a>${lastTO(c)?' · последнее ТО '+esc(fd(lastTO(c))):''}</p>${contactBtns(c,{wa:1,waText:clientMsg(c)})}`:''}
+  <h3 class="sec">Работы и цены</h3><p class="mut" style="margin:0 0 8px;font-size:14px">Подставлено из сметы (регламента) клиента или прошлого выезда. Меняйте названия, количество и цены, удаляйте лишнее ✕, добавляйте новое.</p>
+  <div class="itr ith"><span class="w">Работа</span><span>Кол-во</span><span>Цена</span><span class="s">Сумма</span><span></span></div>
+  ${j.items.map((i,k)=>`<div class="itr"><input class="w" data-it="work" data-k="${k}" list="dlWorks" value="${esc(i.work)}" placeholder="работа или материал" aria-label="работа"><input data-it="qty" data-k="${k}" inputmode="numeric" value="${esc(num(i.qty)||1)}" aria-label="количество"><input data-it="price" data-k="${k}" inputmode="numeric" value="${esc(i.price)}" aria-label="цена за единицу"><span class="s">${esc(rub(itTot(i)))}</span><button class="sm ghost" data-a="delit" data-k="${k}" aria-label="удалить строку">✕</button></div>`).join('')}
+  <div class="row" style="margin:6px 0 4px"><button class="sm" data-a="addit">+ строка</button>${rest.length?`<select id="eAddReg" style="width:auto;min-height:34px;padding:4px 8px;font-size:14px"><option value="">+ из сметы клиента…</option>${rest.map(r=>`<option value="${esc(r.id)}">${esc(r.work)}${r.price?' — '+esc(rub(r.price)):''}</option>`).join('')}</select>`:''}</div>
+  ${c?'<label class="chk mut" style="font-size:14px;align-items:center;margin:6px 0"><input type="checkbox" id="eToReg"> новые строки добавить в смету (регламент) клиента</label>':''}
+  <p style="font-size:18px;margin:10px 0"><b>Итого: ${esc(rub(tot))}</b></p>
+  <div class="f"><label for="eTask">Задание Ивану (подставлено из прошлого раза — поправьте)</label><textarea id="eTask" style="min-height:120px">${esc(j.task)}</textarea></div>
   <div class="g2"><div class="f"><label for="ePay">Оплата</label><select id="ePay">${Object.entries(HOW).map(([k,v])=>`<option value="${k}"${j.payHow===k?' selected':''}>${v}</option>`).join('')}</select></div><div class="f"><label for="ePN">Комментарий к оплате</label><input id="ePN" value="${esc(j.payNote)}" placeholder="напр. налом, расписка"></div></div>
-  <details><summary class="mut" style="cursor:pointer;padding:6px 0">Ещё: % Ивана, откуда заявка</summary><div class="g2" style="margin-top:8px"><div class="f"><label for="ePct">% Ивана в этом заказе</label><input id="ePct" inputmode="numeric" value="${esc(j.pct)}"></div>
+  <h3 class="sec">Когда выполнить</h3><p class="mut" style="margin:0 0 8px;font-size:14px">Заполните, когда договоритесь с клиентом. До этого заявка висит в «Заявках» — Иван её видит и может предложить удобное время.</p>
+  ${j.prop?.date?`<div class="card" style="background:var(--pl2)">Иван предлагает: <b>${esc(fd(j.prop.date))} ${esc(j.prop.time||'')}</b>${j.prop.note?' — '+esc(j.prop.note):''} ${closed?'':'<button class="sm" data-a="useprop">Подставить</button>'}</div>`:''}
+  <div class="g2"><div class="f"><label for="eD">Дата выезда</label><input type="date" id="eD" value="${esc(j.date)}"></div><div class="f"><label for="eT">Время</label><input id="eT" value="${esc(j.time)}" placeholder="напр. 11:00–13:00" list="dlSlots"></div></div>
+  <details><summary class="mut" style="padding:6px 0">Ещё: % Ивана, откуда заявка</summary><div class="g2" style="margin-top:8px"><div class="f"><label for="ePct">% Ивана в этом заказе</label><input id="ePct" inputmode="numeric" value="${esc(j.pct)}"></div>
   <div class="f"><label for="eSrc">Откуда</label><select id="eSrc"><option value="request"${j.source==='request'?' selected':''}>Обращение клиента</option><option value="suggest"${j.source==='suggest'?' selected':''}>Предложение системы</option><option value="other"${j.source==='other'?' selected':''}>Другое</option></select></div></div></details>
   ${j.close?closeSummary(j):''}
-  <div class="foot">${ro?'':`<button class="pri" data-a="send">${j.status==='assigned'?'Сохранить':'Отправить Ивану'}</button><button data-a="save">Сохранить черновиком</button>`}
-  <a class="btn" href="https://wa.me/?text=${encodeURIComponent(jobText(j))}" target="_blank" rel="noopener">В WhatsApp</a><button data-a="copy">Скопировать текст</button>
-  ${j.status==='done'?'<button data-a="check">Проверено ✓</button>':''}
-  ${j.id&&j.status!=='cancelled'&&!ro?'<button class="ghost red" data-a="cancel">Отменить заявку</button>':''}
-  ${j.id&&(j.status==='draft'||j.status==='cancelled')?'<button class="ghost red" data-a="deljob">Удалить</button>':''}
-  ${ro?'<button data-a="uncheck">Снять «проверено»</button>':''}</div>`;
+  <div class="foot">${ro?'<button data-a="uncheck">Снять «проверено»</button>':closed?`<button data-a="save">Сохранить</button><button class="pri" data-a="check">Проверено ✓</button>`:
+    `<button class="${j.status==='assigned'?'pri':''}" data-a="save">Сохранить</button>${j.status==='assigned'?'<button class="ghost" data-a="unassign">Убрать из календаря</button>':'<button class="pri" data-a="assign">Поставить в календарь Ивану</button>'}`}
+  ${j.id&&!closed&&j.status!=='cancelled'?'<button class="ghost red" data-a="cancel">Отменить</button>':''}
+  ${j.id&&(j.status==='draft'||j.status==='cancelled')?'<button class="ghost red" data-a="deljob">Удалить</button>':''}</div>
+  <p class="mut" style="font-size:13px;margin:8px 0 0">«Сохранить» — заявка сохраняется (без даты — в «Заявки»). «Поставить в календарь» — нужна дата; Иван увидит заказ в своём календаре, и можно сразу написать ему в WhatsApp.</p>`;
 }
 function closeSummary(j){const r=calc(j);const c=j.close;return `<h3 class="sec">Отчёт Ивана · ${esc(fd(c.at))}</h3><div class="card">
   <ul class="lst">${(c.items||[]).map(i=>`<li class="${i.done?'':'off'}"><span class="sp1">${i.done?'✓':'✗'} ${esc(i.work)}</span><b>${esc(rub(i.price))}</b></li>`).join('')}</ul>
@@ -423,16 +485,17 @@ function edRead(){
   const nm=v('eCl'); if(nm!==undefined){const hit=[...S.clients.entries()].find(([,c])=>c.name===nm); if(hit){j.clientId=hit[0];j.clientName=hit[1].name} else {j.clientId='';j.clientName=nm}}
   for(const [id,k] of [['eD','date'],['eT','time'],['eSrc','source'],['ePay','payHow'],['ePN','payNote'],['eTask','task']]) if(v(id)!==undefined) j[k]=v(id);
   if(v('ePct')!==undefined) j.pct=num(v('ePct'));
-  document.querySelectorAll('[data-it]').forEach(e=>{const i=j.items[+e.dataset.k];if(!i)return;const f=e.dataset.it;i[f]=f==='on'?e.checked:f==='price'?num(e.value):e.value});
+  document.querySelectorAll('[data-it]').forEach(e=>{const i=j.items[+e.dataset.k];if(!i)return;const f=e.dataset.it;
+    if(f==='work'){if(e.value!==i.work&&!num(i.price)){const p=S.wd?.[e.value];if(p)i.price=p}i.work=e.value}else i[f]=num(e.value)||(f==='qty'?1:0)});
 }
 function edDraw(){openSheet(edHtml());snap()}
-function openJob(id){S.ed=plain(S.jobs.get(id));edDraw()}
+function openJob(id){S.ed=plain(S.jobs.get(id));S.ed.items=(S.ed.items||[]).filter(i=>i.on!==false).map(i=>({...i,qty:num(i.qty)||1}));S.ed.items.forEach(i=>delete i.on);S.ed._cl=S.ed.clientId;edDraw()}
 function startJob(cid,src){S.ed=newJob(cid,src);edDraw()}
 function jobText(j){
   const c=S.clients.get(j.clientId)||{};
-  const it=(j.items||[]).filter(i=>i.on);const tot=it.reduce((a,i)=>a+num(i.price),0);
-  return [`План работы ${fd(j.date)}${j.time?' '+j.time:''}`,`${c.name||j.clientName}`,c.addr||'',c.coord?('Координаты: '+c.coord):'',(c.phones||[]).length?'Тел.: '+c.phones.join(', '):'', '',
-    ...it.map(i=>`• ${i.work} — ${i.price}`),`Итого: ${tot} руб`,'',j.task||'','',`Оплата: ${HOW[j.payHow]||''}${j.payNote?' — '+j.payNote:''}`].filter((x,k,a)=>!(x===''&&a[k-1]==='')).join('\n');
+  const it=(j.items||[]).filter(i=>i.on!==false);const tot=it.reduce((a,i)=>a+itTot(i),0);
+  return [`Заказ ${j.date?fd(j.date):''}${j.time?' '+j.time:''}`,`${c.name||j.clientName}`,c.addr||'',c.coord?('Координаты: '+c.coord):'',(c.phones||[]).length?'Тел.: '+c.phones.join(', '):'', '',
+    ...it.map(i=>`• ${itName(i)} — ${itTot(i)}`),`Итого: ${tot} руб`,'',j.task||'','',`Оплата: ${HOW[j.payHow]||''}${j.payNote?' — '+j.payNote:''}`].filter((x,k,a)=>!(x===''&&a[k-1]==='')).join('\n');
 }
 async function saveJob(status){
   edRead(); const j=S.ed;
@@ -441,24 +504,26 @@ async function saveJob(status){
     const id='n'+uid(); const nc={name:j.clientName,place:'',addr:'',coord:'',phones:[],equip:'',regime:'',note:'',active:true,regs:[{id:'to',work:'ТО (сервисное обслуживание)',price:0,months:6,last:'',note:''}],hist:[],src:'создан из заявки'};
     await w('clients/'+id,nc); j.clientId=id;
   }
+  if(status==='assigned'&&!j.date){toast('Укажите дату выезда');$('#eD')?.focus();return}
+  j.items=j.items.filter(i=>i.work||num(i.price));
   if($('#eToReg')?.checked){
     const c=plain(S.clients.get(j.clientId)); let ch=false;
-    for(const i of j.items) if(!i.regId&&i.work){const r={id:'r'+uid(),work:i.work,price:num(i.price),months:12,last:'',note:''};c.regs.push(r);i.regId=r.id;i.months=12;ch=true}
+    for(const i of j.items) if(!i.regId&&i.work){const r={id:'r'+uid(),work:itName(i),price:itTot(i),months:12,last:'',note:''};c.regs.push(r);i.regId=r.id;i.months=12;ch=true}
     if(ch) await w('clients/'+j.clientId,{regs:c.regs},true);
   }
-  if(status) j.status=status;
+  if(status) j.status=status; if(j.status==='cancelled'&&!status) j.status='draft';
   if(!j.id) j.id='j'+uid();
   j.updated=new Date().toISOString();
   const {id,...data}=j; await w('jobs/'+id,plain(data));
-  if(status==='assigned'){const ip=phoneDigits(set().ivanPhone);const u=(ip.length>=11?'https://wa.me/'+ip:'https://wa.me/')+'?text='+encodeURIComponent(jobText(j));S.ed=null;
-    openSheet(`<div class="sbar"><button class="ghost" data-a="x">✕</button><h2>Заказ у Ивана</h2></div><p>Заказ сохранён — Иван увидит его в приложении во вкладке «Мои выезды».</p><div class="btns"><a class="btn pri" style="background:var(--ac);color:#111;font-weight:600" href="${esc(u)}" target="_blank" rel="noopener" id="waIv">Написать Ивану в WhatsApp</a><button data-a="x">Готово</button></div>`);snap();return}
+  if(status==='assigned'&&S.role==='denis'){const ip=phoneDigits(set().ivanPhone);const u=(ip.length>=11?'https://wa.me/'+ip:'https://wa.me/')+'?text='+encodeURIComponent(jobText(j));S.ed=null;
+    openSheet(`<div class="sbar"><button class="ghost" data-a="x">✕</button><h2>В календаре</h2></div><p>Заказ на ${esc(fd(j.date))}${j.time?' '+esc(j.time):''} стоит в календаре Ивана.</p><div class="btns"><a class="btn pri" style="background:var(--ac);color:#111;font-weight:600" href="${esc(u)}" target="_blank" rel="noopener" id="waIv">Написать Ивану в WhatsApp</a><button data-a="x">Готово</button></div>`);snap();return}
   toast('Сохранено'); closeSheet();
 }
 
 /* ---- close form (Иван) ---- */
 function closeInit(id){
   const j=plain(S.jobs.get(id));
-  const c=j.close||{items:(j.items||[]).filter(i=>i.on).map(i=>({regId:i.regId||'',work:i.work,price:num(i.price),done:true})),sum:null,method:HOW2PAY[j.payHow]||'nal_ivan',mats:[],fuel:'',helper:'',other:'',comment:'',at:today()};
+  const c=j.close||{items:(j.items||[]).filter(i=>i.on!==false).map(i=>({regId:i.regId||'',work:itName(i),price:itTot(i),done:true})),sum:null,method:HOW2PAY[j.payHow]||'nal_ivan',mats:[],fuel:'',helper:'',other:'',comment:'',at:today()};
   S.cl={id,j,c}; clDraw();
 }
 function clHtml(){
@@ -519,15 +584,17 @@ function clientHtml(id){
   const map=mapUrl(c);
   const rr=(c.regs||[]).filter(r=>!r.off&&r.last);const nx=rr.map(regNext).sort()[0]||'';const sp=svcPrice(c);
   return `<div class="sbar"><button class="ghost" data-a="x" aria-label="Закрыть">✕</button><h2>${esc(c.name)}</h2><button class="pri sm" data-a="mk" data-id="${esc(id)}">Заявка</button></div>
-  <p style="margin:0 0 4px">${esc(c.addr||c.place||'адрес не указан')}${c.active?'':' · <span class="tag">неактивный</span>'}</p>
-  ${contactBtns(c,{wa:1,waText:waHello(c)})}
-  <div class="sum" style="margin:6px 0 10px"><span>Следующее ТО</span><b class="${nx&&nx<today()?'red':''}" style="text-align:start">${esc(fd(nx))}</b>${sp?`<span>Цена ТО</span><b style="text-align:start">${esc(rub(sp))}</b>`:''}<span>Визитов</span><b style="text-align:start">${esc(c.nvis||(c.hist||[]).length)}</b></div>
+  <p style="margin:0 0 4px">${esc(c.addr||c.place||'адрес не указан')}${dirOf(c)?' · '+esc(c.hw?c.hw:'≈ '+dirOf(c))+(dirOf(c)==='Москва'?'':' ш.'):''}${c.active?'':' · <span class="tag">неактивный</span>'}</p>
+  ${contactBtns(c,{wa:1,waText:clientMsg(c)})}
+  <div class="sum" style="margin:6px 0 10px"><span>Следующее ТО</span><b class="${nx&&nx<today()?'red':''}" style="text-align:start">${esc(fd(nx))}</b>${sp?`<span>Цена ТО</span><b style="text-align:start">${esc(rub(sp))}</b>`:''}<span>Последнее ТО</span><b style="text-align:start">${esc(fd(lastTO(c)))}</b><span>Визитов</span><b style="text-align:start">${esc(c.nvis||(c.hist||[]).length)}</b></div>
   ${c.note?`<p style="font-size:14px;margin:4px 0"><b>Заметка:</b> ${esc(c.note)}</p>`:''}
   ${c.equip?`<p style="font-size:14px;margin:4px 0"><b>Оборудование:</b> ${esc(c.equip)}</p>`:''}
   <h3 class="sec" style="margin-top:14px">Последние выезды</h3>${histHtml(c,3)}
   ${jobs.length?`<h3 class="sec">Заявки</h3>`+jobs.slice(0,5).map(jobLine).join(''):''}
   <details class="card" style="margin-top:16px"><summary><b>Изменить данные и регламент</b></summary><div style="margin-top:10px">
+  <datalist id="dlHw">${HW.map(h=>`<option value="${h[0]}">`).join('')}<option value="Москва"></datalist>
   <div class="g2"><div class="f"><label for="kN">Имя</label><input id="kN" value="${esc(c.name)}"></div><div class="f"><label for="kP">Посёлок / место</label><input id="kP" value="${esc(c.place)}"></div></div>
+  <div class="f"><label for="kHw">Шоссе${c.hw?'':' (сейчас примерно: '+esc(hwGuess(c)||'не определено')+')'}</label><input id="kHw" list="dlHw" value="${esc(c.hw||'')}" placeholder="напр. Дмитровское"></div>
   <div class="f"><label for="kA">Адрес ${map?`· <a href="${esc(map)}" target="_blank" rel="noopener">карта</a>`:''}</label><input id="kA" value="${esc(c.addr)}"></div>
   <div class="g2"><div class="f"><label for="kC">Координаты</label><input id="kC" value="${esc(c.coord)}"></div><div class="f"><label for="kT">Телефоны (через запятую)</label><input id="kT" value="${esc((c.phones||[]).join(', '))}"></div></div>
   <div class="f"><label for="kE">Оборудование</label><textarea id="kE">${esc(c.equip)}</textarea></div>
@@ -545,7 +612,7 @@ function clientHtml(id){
 }
 function clientRead(id){
   const c=plain(S.clients.get(id)||{}); const v=i=>$('#'+i)?.value;
-  c.name=v('kN')||c.name;c.place=v('kP');c.addr=v('kA');c.coord=v('kC');c.phones=String(v('kT')||'').split(',').map(s=>s.trim()).filter(Boolean);c.equip=v('kE');c.note=v('kNo');c.active=$('#kAc').checked;
+  c.name=v('kN')||c.name;c.place=v('kP');c.addr=v('kA');c.coord=v('kC');c.phones=String(v('kT')||'').split(',').map(s=>s.trim()).filter(Boolean);c.equip=v('kE');c.note=v('kNo');c.hw=(v('kHw')||'').trim();c.active=$('#kAc').checked;
   document.querySelectorAll('[data-rg]').forEach(e=>{const r=c.regs[+e.dataset.k];if(!r)return;const f=e.dataset.rg;if(f==='off')r.off=e.checked;else if(f==='price'||f==='months')r[f]=num(e.value);else if(f==='snooze'){if(e.value)r.snooze=e.value;else delete r.snooze}else r[f]=e.value});
   return c;
 }
@@ -565,9 +632,17 @@ document.addEventListener('click',async e=>{
   else if(a==='close') closeInit(id);
   else if(a==='card') openClient(id);
   else if(a==='newcl'){const nid='n'+uid();await w('clients/'+nid,{name:'Новый клиент',place:'',addr:'',coord:'',phones:[],equip:'',regime:'',note:'',active:true,regs:[{id:'to',work:'ТО (сервисное обслуживание)',price:0,months:6,last:'',note:''}],hist:[],src:'создан вручную'});setTimeout(()=>openClient(nid),300)}
-  else if(a==='addit'){edRead();S.ed.items.push({work:'',price:0,on:true});edDraw()}
-  else if(a==='save') await saveJob(S.ed.status==='cancelled'?'draft':null);
-  else if(a==='send') await saveJob('assigned');
+  else if(a==='addit'){edRead();S.ed.items.push({work:'',qty:1,price:0});edDraw();const l=document.querySelectorAll('#sheetIn [data-it=work]');l[l.length-1]?.focus()}
+  else if(a==='delit'){edRead();S.ed.items.splice(+b.dataset.k,1);edDraw()}
+  else if(a==='assign') await saveJob('assigned');
+  else if(a==='unassign'){S.ed.date='';S.ed.time='';await saveJob('draft')}
+  else if(a==='useprop'){edRead();S.ed.date=S.ed.prop.date;S.ed.time=S.ed.prop.time||'';edDraw()}
+  else if(a==='prop'){const d=$('#pD'+id).value;if(!d){toast('Выберите дату');return}await w('jobs/'+id,{prop:{date:d,time:$('#pT'+id).value.trim(),note:$('#pN'+id).value.trim(),at:new Date().toISOString()}},true);toast('Отправлено Денису')}
+  else if(a==='calm'){S.calMode=b.dataset.m;render()}
+  else if(a==='calp'||a==='caln'){const k=a==='calp'?-1:1;S.calD=addD(S.calD||today(),S.calMode==='day'?k:7*k);render()}
+  else if(a==='calt'){S.calD=today();render()}
+  else if(a==='calday'){S.calD=b.dataset.d;S.calMode='day';render()}
+  else if(a==='save') await saveJob(null);
   else if(a==='cancel'){if(b.dataset.sure){await saveJob('cancelled')}else{b.dataset.sure=1;b.textContent='Точно отменить? Нажмите ещё раз'}}
   else if(a==='deljob'){if(b.dataset.sure){await del('jobs/'+S.ed.id);toast('Удалено');closeSheet()}else{b.dataset.sure=1;b.textContent='Удалить навсегда? Ещё раз'}}
   else if(a==='check') await saveJob('checked');
@@ -579,17 +654,18 @@ document.addEventListener('click',async e=>{
   else if(a==='cdone') await closeDone();
   else if(a==='cprevm'){clRead();const m=prevMats(S.cl.j);if(m)S.cl.c.mats=plain(m).map(x=>({...x,cost:(set().prices||[]).find(p=>p.n===x.name)?.p??x.cost}));clDraw()}
   else if(a==='radd'||a==='rdel'){const c=clientRead(kDraft.id);if(a==='radd')c.regs.push({id:'r'+uid(),work:'',price:0,months:12,last:''});else c.regs.splice(+b.dataset.k,1);S.clients.set(kDraft.id,c);openSheet(clientHtml(kDraft.id));const dt=$('#sheetIn details.card');if(dt)dt.open=true}
-  else if(a==='ksave'){const c=clientRead(id);const {name,place,addr,coord,phones,equip,note,active,regs}=c;await w('clients/'+id,plain({name,place,addr,coord,phones,equip,note,active,regs}),true);toast('Карточка сохранена');closeSheet()}
+  else if(a==='ksave'){const c=clientRead(id);const {name,place,addr,coord,phones,equip,note,active,regs,hw}=c;await w('clients/'+id,plain({name,place,addr,coord,phones,equip,note,active,regs,hw}),true);toast('Карточка сохранена');closeSheet()}
   else if(a==='addmv'){const am=num($('#mvA').value);if(!am){toast('Введите сумму');return}await w('moves/m'+uid(),{date:$('#mvD').value||today(),dir:$('#mvDir').value,amount:am,note:$('#mvN').value});toast('Добавлено')}
   else if(a==='delmv'){if(b.dataset.sure){await del('moves/'+id)}else{b.dataset.sure=1;b.textContent='точно?'}}
   else if(a==='saveset'){const pr=$('#stPr').value.split('\n').map(l=>l.split(';')).filter(x=>x[0]&&x[0].trim()).map(x=>({n:x[0].trim(),p:num(x[1])}));
-    await w('settings/main',{...set(),pct:num($('#stP').value)||60,opening:num($('#stO').value),openingDate:$('#stOD').value,openingNote:$('#stON').value,ivanPhone:$('#stIP').value.trim(),prices:pr});toast('Настройки сохранены')}
+    await w('settings/main',{...set(),pct:num($('#stP').value)||60,opening:num($('#stO').value),openingDate:$('#stOD').value,openingNote:$('#stON').value,ivanPhone:$('#stIP').value.trim(),msgTpl:$('#stTpl').value.trim(),prices:pr});toast('Настройки сохранены')}
   }catch(err){}
 });
 document.addEventListener('change',async e=>{
   const t=e.target;
   if(t.id==='hor'){S.horizon=+t.value;render();return}
   if(t.id==='rgF'){S.rg=t.value;render();return}
+  if(t.id==='eAddReg'&&S.ed){edRead();const r=(S.clients.get(S.ed.clientId)?.regs||[]).find(r=>r.id===t.value);if(r)S.ed.items.push(regItem(r));edDraw();return}
   if(t.id==='call'){S.showAll=t.checked;render();return}
   if(t.matches('[data-a=snz]')){const id=t.dataset.id,v=t.value;if(!v)return;
     const c=plain(S.clients.get(id));let until='';
@@ -602,7 +678,7 @@ document.addEventListener('change',async e=>{
     else{until=addD(t2,+v);c.regs.forEach(r=>{if(!r.off&&r.last&&regNext(r)<=lim)r.snooze=until});await w('clients/'+id,{regs:c.regs},true);toast('Отложено до '+fd(until))}
     }catch(_){}
     return}
-  if(S.ed&&t.closest('#sheetIn')&&(t.matches('[data-it]')||t.id==='eCl')){const prev=S.ed.clientId;edRead();if(t.id==='eCl'&&S.ed.clientId&&S.ed.clientId!==prev){const n=newJob(S.ed.clientId,S.ed.source);Object.assign(S.ed,{items:n.items,task:n.task})}edDraw();return}
+  if(S.ed&&t.closest('#sheetIn')&&(t.matches('[data-it]')||t.id==='eCl')){edRead();if(t.id==='eCl'&&S.ed.clientId&&S.ed.clientId!==S.ed._cl){const n=newJob(S.ed.clientId,S.ed.source);Object.assign(S.ed,{items:n.items,task:S.ed.task||n.task,_cl:S.ed.clientId})}edDraw();return}
   if(S.cl&&t.closest('#sheetIn')&&(t.matches('[data-ci],[data-cm]')||['cM','cSum','cF','cH','cO'].includes(t.id))){clRead();if(t.matches('[data-ci]'))S.cl.c.sum=null;clDraw();return}
 });
 document.addEventListener('input',e=>{if(e.target.id==='cq'){S.q=e.target.value;clearTimeout(S.qt);S.qt=setTimeout(()=>{const p=e.target.selectionStart;$('#view').innerHTML=vClients();const i=$('#cq');i.focus();i.setSelectionRange(p,p)},250)}
@@ -617,6 +693,7 @@ function boot(d){d=d||{};if(d.view)S.view=d.view;if(location.hash.length>1)S.vie
 function note(t){const n=$('#note');n.textContent=t;n.style.display=t?'block':'none'}
 function lists(){
   $('#dlClients').innerHTML=[...S.clients.values()].filter(c=>c.active).map(c=>`<option value="${esc(c.name)}">`).join('');
+  S.wd=workDict();$('#dlWorks').innerHTML=Object.keys(S.wd).sort((a,b)=>a.localeCompare(b,'ru')).map(k=>`<option value="${esc(k)}">`).join('');
   $('#dlMats').innerHTML=(set().prices||[]).map(p=>`<option value="${esc(p.n)}">`).join('');
 }
 async function start(){
