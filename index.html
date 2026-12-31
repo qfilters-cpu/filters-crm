@@ -205,7 +205,7 @@ async function del(path){try{await S.db.doc(path).delete()}catch(e){toast('Не 
 const plain=o=>JSON.parse(JSON.stringify(o));
 
 /* ---------- nav ---------- */
-const VIEWS_D=[['plan','Сегодня'],['cal','Календарь'],['jobs','Все заказы'],['clients','Клиенты'],['money','Расчёты']];
+const VIEWS_D=[['plan','Заявки'],['soon','Скоро'],['cal','Календарь'],['jobs','Все заказы'],['clients','Клиенты'],['money','Расчёты']];
 const VIEWS_I=[['req','Заявки'],['cal','Календарь'],['soon','Скоро'],['done','Закрытые'],['money','Расчёт']];
 function navDraw(){
   const vs=S.role==='denis'?VIEWS_D:VIEWS_I;
@@ -252,7 +252,7 @@ function vPlan(){
   const chk=[...S.jobs.values()].filter(j=>j.status==='done');
   const b=balance(); const groups={}; asg.forEach(j=>{(groups[dayLabel(j.date)]??=[]).push(j)});
   return `<div class="row" style="margin-bottom:14px"><button class="pri" data-a="new">+ Новая заявка</button><span class="sp1"></span><a href="#money" class="tag" style="text-decoration:none;color:inherit;font-size:15px;padding:6px 12px">${esc(balText(b))}</a></div>
-  <div class="big">
+  <div style="max-width:820px">
    <div>
      ${chk.length?`<h3 class="sec" style="margin-top:0">Иван закрыл — проверить · ${chk.length}</h3>`+chk.map(jobLine).join(''):''}
      <h3 class="sec" style="${chk.length?'':'margin-top:0'}">Заявки без даты · ${drf.length}</h3>
@@ -260,9 +260,6 @@ function vPlan(){
      <div class="row"><h3 class="sec sp1">В расписании · ${asg.length}</h3><a href="#cal" class="btn sm">Календарь</a></div>
      ${asg.length?Object.entries(groups).map(([k,l])=>`<p class="mut" style="margin:10px 0 4px;font-weight:600">${esc(k)}</p>`+l.map(jobLine).join('')).join(''):'<div class="empty">В расписании пусто</div>'}
    </div>
-   <div class="panel"><div class="row"><h2 class="sp1" style="font-size:22px;margin:0">Пора обслужить</h2>${regSel()}</div>
-     <p class="mut" style="margin:6px 0 4px;font-size:14px">По регламентам клиентов. Нажмите на строку — откроются работы и кнопки. Отложенные и уже назначенные скрыты.</p>
-     ${sg.length?grpH('Пора сейчас',now,true)+grpH('В ближайший месяц',month,!now.length)+grpH('Давно не были (больше года) — позвонить или убрать',old,false):'<div class="empty">Сейчас никого — всё по графику</div>'}
    </div></div>`;
 }
 function vJobs(){
@@ -279,9 +276,9 @@ function vClients(){
   l.sort((a,b)=>a[1].name.localeCompare(b[1].name,'ru'));
   return `<div class="row"><h2 class="sp1">Клиенты · ${l.length}</h2><button data-a="newcl">+ Новый клиент</button></div>
   <div class="row" style="margin-bottom:12px"><input id="cq" class="sp1" placeholder="Поиск: имя, посёлок, шоссе, телефон" value="${esc(S.q)}"><label class="chk" style="align-items:center"><input type="checkbox" id="call" ${S.showAll?'checked':''}> и неактивные</label></div>
-  <div class="scroll"><table class="stack"><thead><tr><th>Клиент</th><th>Посёлок · шоссе</th><th>Последнее ТО</th><th>Следующее ТО</th><th>Цена ТО</th></tr></thead><tbody>
+  <div class="scroll"><table class="stack"><thead><tr><th>Клиент</th><th>Посёлок · шоссе</th><th>Последнее ТО</th><th>Следующее ТО</th><th>Цена ТО</th><th></th></tr></thead><tbody>
   ${l.slice(0,400).map(([id,c])=>{const r=(c.regs||[]).filter(r=>!r.off&&r.last);const nx=r.map(regNext).sort()[0]||'';const late=nx&&nx<today();const sp=svcPrice(c);
-    return `<tr class="${c.active?'':'off'}"><td><a href="#clients" data-a="card" data-id="${esc(id)}">${esc(c.name)}</a></td><td class="mut" style="font-size:14px">${esc(placeHw(c))}</td><td>${esc(fd(lastTO(c)))}</td><td class="${late?'red':''}">${esc(fd(nx))}</td><td class="n">${sp?esc(rub(sp)):''}</td></tr>`}).join('')}
+    return `<tr class="${c.active?'':'off'}"><td><a href="#clients" data-a="card" data-id="${esc(id)}">${esc(c.name)}</a></td><td class="mut" style="font-size:14px">${esc(placeHw(c))}</td><td>${esc(fd(lastTO(c)))}</td><td class="${late?'red':''}">${esc(fd(nx))}</td><td class="n">${sp?esc(rub(sp)):''}</td><td style="white-space:nowrap"><button class="sm" data-a="mkr" data-id="${esc(id)}">В заявку</button> <button class="sm ghost" data-a="contact" data-id="${esc(id)}">Связаться</button></td></tr>`}).join('')}
   </tbody></table></div><p class="mut" style="font-size:13px">«≈» — шоссе определено примерно, по координатам. Точное можно указать в карточке клиента.</p>`;
 }
 function vMoney(){
@@ -328,7 +325,14 @@ function soonList(days){const t=today(),lim=addD(t,days),out=[];
   for(const [id,c] of S.clients){if(!c.active)continue;const due=(c.regs||[]).filter(r=>!r.off&&r.last&&regNext(r)<=lim&&!(r.snooze&&r.snooze>t));if(!due.length)continue;
     const nx=due.map(regNext).sort()[0];if(dd(t,nx)>365)continue;out.push({id,c,due,next:nx,late:dd(t,nx),rg:dirOf(c),job:openJobFor(id)})}
   return out.filter(s=>!S.rg||s.rg===S.rg).sort((a,b)=>a.next<b.next?-1:1)}
-function vSoon(){
+function vSoonD(){
+  const sg=suggestions().map(s=>({...s,rg:dirOf(s.c)})).filter(s=>!S.rg||s.rg===S.rg); const now=sg.filter(s=>s.late>=0&&s.late<=365), month=sg.filter(s=>s.late<0), old=sg.filter(s=>s.late>365);
+  const grpH=(t,l,open)=>l.length?`<details data-o="g${esc(t.slice(0,8))}" ${open?'open':''} style="margin-top:10px"><summary style="padding:6px 0"><b>${t} · ${l.length}</b></summary>${l.map(sgLine).join('')}</details>`:'';
+  return `<div style="max-width:820px"><div class="row"><h2 class="sp1" style="margin:0">Скоро — пора обслужить</h2>${regSel()}</div>
+     <p class="mut" style="margin:6px 0 4px;font-size:14px">По регламентам клиентов. Нажмите на строку — откроются работы и кнопки. Отложенные и те, по кому уже есть заявка, скрыты.</p>
+     ${sg.length?grpH('Пора сейчас',now,true)+grpH('В ближайший месяц',month,!now.length)+grpH('Давно не были (больше года) — позвонить или убрать',old,false):'<div class="empty">Сейчас никого — всё по графику</div>'}</div>`;
+}
+function vSoon(){if(S.role==='denis')return vSoonD();
   const l=soonList(30);
   return `<div class="row"><h2 class="sp1">Скоро подойдёт срок · ${l.length}</h2>${regSel()}</div>
   <p class="mut" style="margin:0 0 12px;font-size:14px">Клиенты, у которых срок обслуживания уже прошёл или наступит в ближайшие 30 дней. Только для просмотра — заказы назначает Денис.</p>
@@ -414,12 +418,19 @@ function buildItems(c,src){if(!c)return [{work:'',qty:1,price:0}];const t=today(
   return [{work:'ТО фильтров',qty:1,price:0}]}
 function workDict(){const m={};for(const c of S.clients.values())for(const r of (c.regs||[])){const x=splitQty(r.work,r.price);if(!x.work)continue;(m[x.work]??=[]).push(x.price)}
   const out={};for(const [k,v] of Object.entries(m)){v.sort((a,b)=>a-b);out[k]=v[Math.floor(v.length/2)]}return out}
-function msgBtns(c,txt){const d=phoneDigits((c.phones||[])[0]);if(d.length<11)return '';
-  return `<a class="btn sm" href="https://wa.me/${d}?text=${encodeURIComponent(txt||'')}" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" href="https://t.me/+${d}" target="_blank" rel="noopener" data-copy="${esc(txt||'')}">Telegram</a><a class="btn sm" href="sms:+${d}?&body=${encodeURIComponent(txt||'')}">СМС</a>`}
+function msgBtns(c,txt,ph){const d=phoneDigits(ph||(c.phones||[])[0]);if(d.length<11)return '';const L=ch=>`data-log="${esc(c.id||'')}" data-ch="${ch}"`;
+  return `<a class="btn sm" ${L('WhatsApp')} href="https://wa.me/${d}?text=${encodeURIComponent(txt||'')}" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" ${L('Telegram')} href="https://t.me/+${d}" target="_blank" rel="noopener" data-copy="${esc(txt||'')}">Telegram</a><a class="btn sm" ${L('СМС')} href="sms:+${d}?&body=${encodeURIComponent(txt||'')}">СМС</a>`}
+function telBtn(c,p){return `<a class="btn sm" data-log="${esc(c.id||'')}" data-ch="Звонок" href="tel:${esc(phoneDigits(p)?'+'+phoneDigits(p):p)}">📞 ${esc(p)}</a>`}
+async function addLog(id,ch,note){const c=S.clients.get(id);if(!c)return;const e={at:new Date().toISOString(),ch,by:S.role,...(note?{note}:{})};const log=[...(c.log||[]),e].slice(-300);c.log=log;try{await w('clients/'+id,{log},true)}catch(_){}}
+document.addEventListener('click',e=>{const a=e.target.closest('a[data-log]');if(!a||!a.dataset.log||e.defaultPrevented)return;addLog(a.dataset.log,a.dataset.ch)});
+function logHtml(c,n){const l=[...(c.log||[])].sort((a,b)=>a.at<b.at?1:-1).slice(0,n||999);return l.map(x=>`<div class="hl"><b>${esc(fd(ymd(new Date(x.at))))} ${esc(pad(new Date(x.at).getHours())+':'+pad(new Date(x.at).getMinutes()))}</b> ${esc(x.ch)}${x.by==='ivan'?' (Иван)':''}${x.note?' — '+esc(x.note):''}</div>`).join('')}
+function timeline(c){const a=[...(c.hist||[])].map(h=>({d:String(h.d||'').slice(0,10),k:'v',h})),b=[...(c.log||[])].map(x=>({d:ymd(new Date(x.at)),t:ymd(new Date(x.at))+'T'+x.at.slice(11),k:'l',x}));
+  const all=[...a,...b].sort((p,q)=>(p.t||p.d)<(q.t||q.d)?1:-1);
+  return all.length?all.map(e=>e.k==='v'?`<li><b>${esc(fd(e.d))}</b><span class="tag">выезд</span><span class="sp1">${esc(String(e.h.t||'—').replace(/ \| /g,' · '))}</span><span class="mut">${e.h.p?esc(rub(e.h.p)):''}</span></li>`:`<li><b>${esc(fd(e.d))}</b><span class="tag y">${esc(e.x.ch)}</span><span class="sp1">${e.x.note?esc(e.x.note):'<span class="mut">'+(e.x.by==='ivan'?'Иван':'вы')+' открыли '+esc(e.x.ch)+'</span>'}</span></li>`).join(''):'<li class="mut">нет</li>'}
 document.addEventListener('click',e=>{const t=e.target.closest('a[href^="tel:"]');if(t&&!confirm('Позвонить по номеру '+t.href.slice(4)+'?'))e.preventDefault()},true);
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-copy]');if(!a||!a.dataset.copy)return;try{navigator.clipboard.writeText(a.dataset.copy).then(()=>toast('Текст скопирован — вставьте его в чат Telegram'),()=>{})}catch(_){}},true);
 function contactBtns(c,opt){opt=opt||{};const b=[];
-  (c.phones||[]).forEach(p=>b.push(`<a class="btn sm" href="tel:${esc(phoneDigits(p)?'+'+phoneDigits(p):p)}">📞 ${esc(p)}</a>`));
+  (c.phones||[]).forEach(p=>b.push(telBtn(c,p)));
   if(opt.wa){const m=msgBtns(c,opt.waText);if(m)b.push(m)}
   const r=routeUrl(c);if(r)b.push(`<a class="btn sm" href="${esc(r)}" target="_blank" rel="noopener">🧭 Маршрут</a>`);
   return b.length?`<div class="btns">${b.join('')}</div>`:''}
@@ -590,7 +601,9 @@ function clientHtml(id){
   ${c.note?`<p style="font-size:14px;margin:4px 0"><b>Заметка:</b> ${esc(c.note)}</p>`:''}
   ${c.equip?`<p style="font-size:14px;margin:4px 0"><b>Оборудование:</b> ${esc(c.equip)}</p>`:''}
   <h3 class="sec" style="margin-top:14px">Последние выезды</h3>${histHtml(c,3)}
-  ${jobs.length?`<h3 class="sec">Заявки</h3>`+jobs.slice(0,5).map(jobLine).join(''):''}
+  <h3 class="sec">Связь с клиентом</h3>${logHtml(c,3)||'<p class="mut" style="font-size:14px;margin:0">Пока нет записей. Нажатия на WhatsApp, Telegram, СМС и звонок записываются сюда сами.</p>'}
+  <div class="row" style="margin-top:8px"><input id="kLog" class="sp1" placeholder="Записать: о чём договорились, что сказал клиент"><button class="sm" data-a="addlog" data-id="${esc(id)}">Записать</button></div>
+  ${jobs.length?`<h3 class="sec">Заявки и заказы · ${jobs.length}</h3>`+jobs.map(jobLine).join(''):''}
   <details class="card" style="margin-top:16px"><summary><b>Изменить данные и регламент</b></summary><div style="margin-top:10px">
   <datalist id="dlHw">${HW.map(h=>`<option value="${h[0]}">`).join('')}<option value="Москва"></datalist>
   <div class="g2"><div class="f"><label for="kN">Имя</label><input id="kN" value="${esc(c.name)}"></div><div class="f"><label for="kP">Посёлок / место</label><input id="kP" value="${esc(c.place)}"></div></div>
@@ -605,9 +618,8 @@ function clientHtml(id){
   ${(c.regs||[]).map((r,k)=>`<tr class="${r.off?'off':''}"><td style="min-width:170px"><input data-rg="work" data-k="${k}" value="${esc(r.work)}"></td><td style="width:120px"><input data-rg="price" data-k="${k}" inputmode="numeric" value="${esc(r.price)}"></td><td style="width:64px"><input data-rg="months" data-k="${k}" inputmode="numeric" value="${esc(r.months)}"></td><td><input type="date" data-rg="last" data-k="${k}" value="${esc(r.last)}"></td><td><input type="date" data-rg="snooze" data-k="${k}" value="${esc(r.snooze||'')}"></td><td><input type="checkbox" data-rg="off" data-k="${k}" ${r.off?'checked':''} style="width:22px;height:22px"></td><td><button class="sm ghost" data-a="rdel" data-k="${k}" aria-label="удалить">✕</button></td></tr>`).join('')}
   </tbody></table></div><button class="sm" data-a="radd">+ работа в регламент</button>
   <div class="row" style="margin-top:12px"><button class="pri" data-a="ksave" data-id="${esc(id)}">Сохранить карточку</button></div></div></details>
-  <details style="margin-top:12px"><summary class="mut">Вся история</summary>
-  <h3 class="sec">История (${esc(c.nvis||0)} визитов всего)</h3>
-  <ul class="lst">${[...(c.hist||[])].reverse().map(h=>`<li><b>${esc(fd(h.d))}</b><span class="sp1">${esc(h.t||'—')}</span><span class="mut">${esc(h.p)}</span></li>`).join('')||'<li class="mut">нет</li>'}</ul>
+  <details style="margin-top:12px" open><summary><b>Вся история работы с клиентом</b> <span class="mut">· ${esc(c.nvis||(c.hist||[]).length)} выездов${(c.log||[]).length?' · '+(c.log||[]).length+' контактов':''}</span></summary>
+  <ul class="lst">${timeline(c)}</ul>
   <p class="mut" style="font-size:13px">${esc(c.src||'')}</p></details>`;
 }
 function clientRead(id){
@@ -628,6 +640,9 @@ document.addEventListener('click',async e=>{
   if(a==='x') closeSheet();
   else if(a==='mk'){closeSheet();startJob(id,'suggest')}
   else if(a==='new') startJob('', 'request');
+  else if(a==='mkr'){const oj=openJobFor(id);closeSheet();if(oj){toast('По этому клиенту уже есть заявка — открываю её');openJob(oj.id)}else startJob(id,'request')}
+  else if(a==='contact'){const c=S.clients.get(id);const ph=c.phones||[];openSheet(`<div class="sbar"><button class="ghost" data-a="x">✕</button><h2>${esc(c.name)}</h2></div>${ph.length?ph.map(p=>`<div class="card"><b>${esc(p)}</b><div class="btns">${telBtn(c,p)}${msgBtns(c,clientMsg(c),p)}</div></div>`).join(''):'<p>Телефона нет. Добавьте его в карточке клиента.</p>'}<p class="mut" style="font-size:14px">В WhatsApp и СМС подставится текст-напоминание — его можно поправить перед отправкой. Для Telegram текст копируется, его нужно вставить.</p><button data-a="card" data-id="${esc(id)}">Открыть карточку</button>`)}
+  else if(a==='addlog'){const t=$('#kLog').value.trim();if(!t)return;await addLog(id,'Заметка',t);openSheet(clientHtml(id));toast('Записано')}
   else if(a==='edit') openJob(id);
   else if(a==='close') closeInit(id);
   else if(a==='card') openClient(id);
