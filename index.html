@@ -168,7 +168,7 @@ function balance(){
   for(const m of S.moves.values()) b+=(m.dir==='from_ivan'?1:-1)*num(m.amount);
   return Math.round(b);
 }
-const balText=b=>b<0?'Иван должен вам '+rub(-b):b>0?'Вы должны Ивану '+rub(b):'Расчёт закрыт: 0 ₽';
+const balText=b=>S.role==='ivan'?(b<0?'Вы должны Денису '+rub(-b):b>0?'Денис должен вам '+rub(b):'Расчёт закрыт: 0 ₽'):(b<0?'Иван должен вам '+rub(-b):b>0?'Вы должны Ивану '+rub(b):'Расчёт закрыт: 0 ₽');
 
 /* ---------- suggestions ---------- */
 function regNext(r){return r.last?addM(r.last,r.months||6):''}
@@ -285,7 +285,7 @@ function vMoney(){
   const den=S.role==='denis';
   return `<div class="big"><div class="panel dark"><div>Взаиморасчёт на ${esc(fd(today()))}</div><div class="kpi">${esc(rub(Math.abs(b)))}</div><div>${esc(balText(b))}</div>
    <p style="margin:10px 0 0;font-size:14px">Начальный остаток ${esc(rub(s.opening))}${s.openingDate?' на '+esc(fd(s.openingDate)):''}${s.openingNote?' · '+esc(s.openingNote):''}</p></div>
-   <div class="panel"><b>Как считается</b><p style="margin:6px 0 0;font-size:15px">Прибыль заказа = сумма − (склад + материалы + бензин + помощник + другое). Доля Ивана — ${esc(s.pct)}% прибыли (или свой % в заявке). Если деньги взял Иван, ваша часть и стоимость склада уходят ему в долг. Если деньги пришли вам, ему причитаются доля и его расходы. «Ждём оплату» не считается, пока клиент не заплатил.</p></div></div>
+   <div class="panel"><b>Как считается</b><p style="margin:6px 0 0;font-size:15px">Прибыль заказа = сумма − (склад + материалы + бензин + помощник + другое). ${den?`Доля Ивана — ${esc(s.pct)}% прибыли (или свой % в заявке). Если деньги взял Иван, ваша часть и стоимость склада уходят ему в долг. Если деньги пришли вам, ему причитаются доля и его расходы.`:`Ваша доля — ${esc(s.pct)}% прибыли (или другой %, если он указан в заказе). Если деньги клиента взяли вы, часть Дениса и стоимость материалов со склада идут в ваш долг Денису. Если клиент заплатил Денису, он должен вам вашу долю и ваши расходы.`} «Ждём оплату» не считается, пока клиент не заплатил.</p></div></div>
    ${den?`<h3 class="sec">Добавить перевод</h3><div class="card"><div class="g3"><div class="f"><label for="mvD">Дата</label><input type="date" id="mvD" value="${today()}"></div><div class="f"><label for="mvDir">Кто кому</label><select id="mvDir"><option value="from_ivan">Иван → мне</option><option value="to_ivan">Я → Ивану</option></select></div><div class="f"><label for="mvA">Сумма</label><input id="mvA" inputmode="numeric"></div></div><div class="f"><label for="mvN">Комментарий (банк, за что)</label><input id="mvN"></div><button class="pri" data-a="addmv">Добавить</button></div>`:''}
    ${wait.length?`<h3 class="sec">Ждём оплату от клиентов · ${wait.length}</h3>`+wait.map(r=>`<div class="card row"><span class="sp1">${esc(fd(r.d))} ${esc(r.t)}</span>${den?`<button class="sm" data-a="edit" data-id="${esc(r.id)}">Открыть</button>`:''}</div>`).join(''):''}
    <h3 class="sec">Движения</h3>
@@ -415,7 +415,7 @@ function closeSummary(j){const r=calc(j);const c=j.close;return `<h3 class="sec"
   <p style="margin:6px 0">Получено ${esc(rub(c.sum))} · ${esc(PAY[c.method]||'')}</p>
   ${(c.mats||[]).length?`<p style="margin:6px 0;font-size:14px">Материалы: ${c.mats.map(m=>esc(m.name)+' ×'+esc(m.qty||1)+' '+esc(rub(num(m.cost)*(num(m.qty)||1)))+' ('+(m.src==='sklad'?'склад':'купил')+')').join('; ')}</p>`:''}
   ${c.comment?`<pre class="txt">${esc(c.comment)}</pre>`:''}
-  <div class="sum"><span>Расходы</span><b>${esc(rub(r.M))}</b><span>Прибыль</span><b>${esc(rub(r.N))}</b><span>Доля Ивана (${esc(r.pct)}%)</span><b>${esc(rub(r.P))}</b><span>Влияние на расчёт</span><b class="${r.R<0?'red':'grn'}">${r.R>0?'+':''}${esc(rub(r.R))}</b></div>
+  <div class="sum"><span>Расходы</span><b>${esc(rub(r.M))}</b><span>Прибыль</span><b>${esc(rub(r.N))}</b><span>${S.role==='ivan'?'Ваша доля':'Доля Ивана'} (${esc(r.pct)}%)</span><b>${esc(rub(r.P))}</b><span>Влияние на расчёт</span><b class="${r.R<0?'red':'grn'}">${r.R>0?'+':''}${esc(rub(r.R))}</b></div>
   <button class="sm" data-a="close" data-id="${esc(j.id)}" style="margin-top:8px">Исправить отчёт</button></div>`}
 function edRead(){
   const j=S.ed; if(!j) return;
@@ -479,7 +479,7 @@ function clHtml(){
   <div class="g3" style="margin-top:12px"><div class="f"><label for="cF">Бензин</label><input id="cF" inputmode="numeric" value="${esc(c.fuel)}"></div><div class="f"><label for="cH">Помощник</label><input id="cH" inputmode="numeric" value="${esc(c.helper)}"></div><div class="f"><label for="cO">Другое</label><input id="cO" inputmode="numeric" value="${esc(c.other)}"></div></div></details>
   <div class="f" style="max-width:220px;margin-top:12px"><label for="cAt">Дата выезда</label><input type="date" id="cAt" value="${esc(c.at)}"></div>
   <div class="f"><label for="cC">Комментарий: что сделано, что рекомендовать в следующий раз</label><textarea id="cC">${esc(c.comment)}</textarea></div>
-  <div class="panel"><div class="sum"><span>Сумма</span><b>${esc(rub(r.S))}</b><span>Расходы</span><b>${esc(rub(r.M))}</b><span>Прибыль</span><b>${esc(rub(r.N))}</b><span>Доля Ивана (${esc(r.pct)}%)</span><b>${esc(rub(r.P))}</b><span>${r.R<0?'Иван должен Денису':'Денис должен Ивану'}</span><b class="${r.R<0?'red':'grn'}">${esc(rub(Math.abs(r.R)))}</b></div>
+  <div class="panel"><div class="sum"><span>Сумма</span><b>${esc(rub(r.S))}</b><span>Расходы</span><b>${esc(rub(r.M))}</b><span>Прибыль</span><b>${esc(rub(r.N))}</b><span>${S.role==='ivan'?'Ваша доля':'Доля Ивана'} (${esc(r.pct)}%)</span><b>${esc(rub(r.P))}</b><span>${r.R<0?(S.role==='ivan'?'По этому заказу вы должны Денису':'Иван должен Денису'):(S.role==='ivan'?'По этому заказу Денис должен вам':'Денис должен Ивану')}</span><b class="${r.R<0?'red':'grn'}">${esc(rub(Math.abs(r.R)))}</b></div>
   ${c.method==='wait'?'<p class="mut" style="margin:6px 0 0">Пока клиент не заплатил, в расчёт не идёт.</p>':''}</div>
   <div class="foot"><button class="pri" data-a="cdone">Закрыть заказ</button><button data-a="x">Отмена</button></div>`;
 }
