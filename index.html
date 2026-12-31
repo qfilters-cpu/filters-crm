@@ -223,10 +223,10 @@ function jobLine(j){
 }
 
 function waHello(c,s){return 'Здравствуйте! Это Денис, обслуживание фильтров воды. Подходит срок планового обслуживания вашей системы'+(s?.due?.length?' ('+s.due.map(r=>r.work).join(', ').slice(0,120)+')':'')+'. Когда вам удобно, чтобы мастер приехал?'}
-function sgLine(s){const sum=s.due.reduce((a,r)=>a+num(r.price),0);const wa=waClient(s.c,waHello(s.c,s));
+function sgLine(s){const sum=s.due.reduce((a,r)=>a+num(r.price),0);const wa=msgBtns(s.c,waHello(s.c,s));
   return `<details class="card" data-o="s${esc(s.id)}"><summary class="sline"><b>${esc(s.c.name)}</b>${s.late>0?`<span class="tag r">просрочено ${s.late>60?Math.round(s.late/30)+' мес.':s.late+' дн.'}</span>`:s.late===0?`<span class="tag r">сегодня</span>`:`<span class="tag">через ${-s.late} дн.</span>`}${sum?`<span>${esc(rub(sum))}</span>`:''}<span class="mut">${esc(s.rg||s.c.place||'')}</span></summary>
    <div class="mut" style="margin:8px 0">${s.due.map(r=>esc(r.work)+(r.price?' · '+esc(rub(r.price)):'')+' · был '+esc(fd(r.last))).join('<br>')}</div>
-   <div class="row"><button class="sm pri" data-a="mk" data-id="${esc(s.id)}">В заявку</button>${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp клиенту</a>`:''}
+   <div class="row"><button class="sm pri" data-a="mk" data-id="${esc(s.id)}">В заявку</button>${wa}
    <select data-a="snz" data-id="${esc(s.id)}" style="width:auto;min-height:34px;padding:4px 8px;font-size:14px"><option value="">Отложить…</option><option value="14">на 2 недели</option><option value="30">на месяц</option><option value="90">на 3 месяца</option><option value="182">на полгода</option><option value="date">до даты…</option><option value="off">больше не предлагать</option><option value="arch">клиент ушёл</option></select>
    <button class="sm ghost" data-a="card" data-id="${esc(s.id)}">Карточка</button></div></details>`}
 function sgCard(s){return `<div class="card"><div class="row"><h3 class="sp1">${esc(s.c.name)}</h3>${s.late>0?`<span class="tag r">пора ${s.late>60?Math.round(s.late/30)+' мес. назад':s.late+' дн. назад'}</span>`:`<span class="tag">через ${-s.late} дн.</span>`}</div>
@@ -354,9 +354,12 @@ function region(c){const k=coordOf(c);if(!k)return '';const [la,lo]=k;const dy=(
   if(a>=60&&a<120)return 'Север';if(a>=120&&a<165)return 'Северо-запад';if(a>=165||a<-160)return 'Запад';if(a>=-160&&a<-110)return 'Юго-запад';if(a>=-110&&a<-60)return 'Юг';if(a>=-60&&a<15)return 'Восток';return 'Северо-восток'}
 const REGS=['Москва','Запад','Юго-запад','Юг','Северо-запад','Север','Северо-восток','Восток',''];
 function histHtml(c,n){const h=[...(c.hist||[])].sort((a,b)=>a.d<b.d?1:-1).slice(0,n);return h.length?h.map(x=>`<div class="hl"><b>${esc(fd(x.d))}</b> ${esc(String(x.t||'—').replace(/ \| /g,' · ').slice(0,300))}</div>`).join(''):'<p class="mut" style="font-size:14px">Истории нет</p>'}
+function msgBtns(c,txt){const d=phoneDigits((c.phones||[])[0]);if(d.length<11)return '';
+  return `<a class="btn sm" href="https://wa.me/${d}?text=${encodeURIComponent(txt||'')}" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm" href="https://t.me/+${d}" target="_blank" rel="noopener" data-copy="${esc(txt||'')}">Telegram</a><a class="btn sm" href="sms:+${d}?&body=${encodeURIComponent(txt||'')}">СМС</a>`}
+document.addEventListener('click',e=>{const a=e.target.closest('a[data-copy]');if(!a||!a.dataset.copy)return;try{navigator.clipboard.writeText(a.dataset.copy).then(()=>toast('Текст скопирован — вставьте его в чат Telegram'),()=>{})}catch(_){}},true);
 function contactBtns(c,opt){opt=opt||{};const b=[];
   (c.phones||[]).forEach(p=>b.push(`<a class="btn sm" href="tel:${esc(phoneDigits(p)?'+'+phoneDigits(p):p)}">📞 ${esc(p)}</a>`));
-  if(opt.wa){const u=waClient(c,opt.waText);if(u)b.push(`<a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener">WhatsApp клиенту</a>`)}
+  if(opt.wa){const m=msgBtns(c,opt.waText);if(m)b.push(m)}
   const r=routeUrl(c);if(r)b.push(`<a class="btn sm" href="${esc(r)}" target="_blank" rel="noopener">🧭 Маршрут</a>`);
   return b.length?`<div class="btns">${b.join('')}</div>`:''}
 function mapUrl(c){
