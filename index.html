@@ -232,10 +232,11 @@ function jobLine(j){
   <div class="row"><button class="sm ${j.status==='done'?'pri':''}" data-a="edit" data-id="${esc(j.id)}">${j.status==='done'?'Проверить':'Открыть'}</button>${j.status==='assigned'?`<button class="sm ghost" data-a="close" data-id="${esc(j.id)}">Закрыть самому</button>`:''}</div></div>`;
 }
 function waHello(c,s){return 'Здравствуйте! Это Денис, обслуживание фильтров воды. Подходит срок планового обслуживания вашей системы'+(s?.due?.length?' ('+s.due.map(r=>r.work).join(', ').slice(0,120)+')':'')+'. Когда вам удобно, чтобы мастер приехал?'}
-function sgLine(s){const sum=s.due.reduce((a,r)=>a+num(r.price),0);const wa=msgBtns(s.c,clientMsg(s.c));
+function sgLine(s){const sum=s.due.reduce((a,r)=>a+num(r.price),0);
   return `<details class="card" data-o="s${esc(s.id)}"><summary class="sline"><b>${esc(s.c.name)}</b>${s.late>0?`<span class="tag r">просрочено ${s.late>60?Math.round(s.late/30)+' мес.':s.late+' дн.'}</span>`:s.late===0?`<span class="tag r">сегодня</span>`:`<span class="tag">через ${-s.late} дн.</span>`}${sum?`<span>${esc(rub(sum))}</span>`:''}<span class="mut">${esc(placeHw(s.c))}</span></summary>
-   <div class="mut" style="margin:8px 0">${s.due.map(r=>esc(r.work)+(r.price?' · '+esc(rub(r.price)):'')+' · был '+esc(fd(r.last))).join('<br>')}</div>
-   <div class="row"><button class="sm pri" data-a="mk" data-id="${esc(s.id)}">В заявку</button>${wa}
+   <div class="mut" style="margin:8px 0">${s.due.map(r=>esc(String(r.work).length>70?String(r.work).slice(0,68)+'…':r.work)+(r.price?' · '+esc(rub(r.price)):'')+' · был '+esc(fd(r.last))).join('<br>')}</div>
+   <p style="margin:8px 0 2px;font-weight:600;font-size:14px">Прошлые заказы</p>${histHtml(s.c,5)}${(s.c.hist||[]).length>5?`<p class="mut" style="font-size:13px;margin:2px 0 6px">ещё ${(s.c.hist||[]).length-5} — в карточке клиента</p>`:''}
+   <div class="row" style="margin-top:8px"><button class="sm pri" data-a="mk" data-id="${esc(s.id)}">В заявку</button><button class="sm" data-a="contact" data-id="${esc(s.id)}">Связаться</button>
    <select data-a="snz" data-id="${esc(s.id)}" style="width:auto;min-height:34px;padding:4px 8px;font-size:14px"><option value="">Отложить…</option><option value="14">на 2 недели</option><option value="30">на месяц</option><option value="90">на 3 месяца</option><option value="182">на полгода</option><option value="date">до даты…</option><option value="off">больше не предлагать</option><option value="arch">клиент ушёл</option></select>
    <button class="sm ghost" data-a="card" data-id="${esc(s.id)}">Карточка</button></div></details>`}
 function sgCard(s){return `<div class="card"><div class="row"><h3 class="sp1">${esc(s.c.name)}</h3>${s.late>0?`<span class="tag r">пора ${s.late>60?Math.round(s.late/30)+' мес. назад':s.late+' дн. назад'}</span>`:`<span class="tag">через ${-s.late} дн.</span>`}</div>
@@ -600,7 +601,7 @@ function clientHtml(id){
   <div class="sum" style="margin:6px 0 10px"><span>Следующее ТО</span><b class="${nx&&nx<today()?'red':''}" style="text-align:start">${esc(fd(nx))}</b>${sp?`<span>Цена ТО</span><b style="text-align:start">${esc(rub(sp))}</b>`:''}<span>Последнее ТО</span><b style="text-align:start">${esc(fd(lastTO(c)))}</b><span>Визитов</span><b style="text-align:start">${esc(c.nvis||(c.hist||[]).length)}</b></div>
   ${c.note?`<p style="font-size:14px;margin:4px 0"><b>Заметка:</b> ${esc(c.note)}</p>`:''}
   ${c.equip?`<p style="font-size:14px;margin:4px 0"><b>Оборудование:</b> ${esc(c.equip)}</p>`:''}
-  <h3 class="sec" style="margin-top:14px">Последние выезды</h3>${histHtml(c,3)}
+  <h3 class="sec" style="margin-top:14px">Прошлые заказы</h3>${histHtml(c,5)}
   <h3 class="sec">Связь с клиентом</h3>${logHtml(c,3)||'<p class="mut" style="font-size:14px;margin:0">Пока нет записей. Нажатия на WhatsApp, Telegram, СМС и звонок записываются сюда сами.</p>'}
   <div class="row" style="margin-top:8px"><input id="kLog" class="sp1" placeholder="Записать: о чём договорились, что сказал клиент"><button class="sm" data-a="addlog" data-id="${esc(id)}">Записать</button></div>
   ${jobs.length?`<h3 class="sec">Заявки и заказы · ${jobs.length}</h3>`+jobs.map(jobLine).join(''):''}
@@ -638,7 +639,7 @@ document.addEventListener('click',async e=>{
   if(b.tagName==='A') e.preventDefault();
   try{
   if(a==='x') closeSheet();
-  else if(a==='mk'){closeSheet();startJob(id,'suggest')}
+  else if(a==='mk'){const oj=openJobFor(id);closeSheet();if(oj){toast('По этому клиенту уже есть заявка — открываю её');openJob(oj.id)}else startJob(id,'suggest')}
   else if(a==='new') startJob('', 'request');
   else if(a==='mkr'){const oj=openJobFor(id);closeSheet();if(oj){toast('По этому клиенту уже есть заявка — открываю её');openJob(oj.id)}else startJob(id,'request')}
   else if(a==='contact'){const c=S.clients.get(id);const ph=c.phones||[];openSheet(`<div class="sbar"><button class="ghost" data-a="x">✕</button><h2>${esc(c.name)}</h2></div>${ph.length?ph.map(p=>`<div class="card"><b>${esc(p)}</b><div class="btns">${telBtn(c,p)}${msgBtns(c,clientMsg(c),p)}</div></div>`).join(''):'<p>Телефона нет. Добавьте его в карточке клиента.</p>'}<p class="mut" style="font-size:14px">В WhatsApp и СМС подставится текст-напоминание — его можно поправить перед отправкой. Для Telegram текст копируется, его нужно вставить.</p><button data-a="card" data-id="${esc(id)}">Открыть карточку</button>`)}
